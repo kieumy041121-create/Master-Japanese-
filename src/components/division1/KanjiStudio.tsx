@@ -64,6 +64,7 @@ export const RADICAL_KNOWLEDGE: Record<string, { name: string; meaning: string; 
   '水': { name: 'Bộ Thủy', meaning: 'Nước mát', role: 'Nguồn sống căn bản của muôn loài', position: 'Toàn thể / Dưới' },
   '亻': { name: 'Bộ Nhân đứng', meaning: 'Con người', role: 'Chỉ hành động, phẩm chất, quan hệ giữa người với người', position: 'Bên trái (Ninben)' },
   '人': { name: 'Bộ Nhân', meaning: 'Con người', role: 'Bản thể con người vững chãi hai chân', position: 'Phía trên / Toàn thể' },
+  '儿': { name: 'Bộ Nhân đi (Nhi)', meaning: 'Đôi chân người đang đi, trẻ con', role: 'Chỉ con người vận động, bước đi tiến tới (元, 兄, 先, 光, 見)', position: 'Phía dưới (Hitoashi)' },
   '火': { name: 'Bộ Hỏa', meaning: 'Ngọn lửa, sức nóng', role: 'Chỉ ánh sáng, nhiệt độ, năng lượng bốc cháy', position: 'Bên trái / Dưới (Rekka)' },
   '灬': { name: 'Bộ Hỏa dưới', meaning: 'Bốn chấm than lửa', role: 'Nhiệt độ tỏa dưới đáy vật dụng', position: 'Phía dưới (Ashi)' },
   '口': { name: 'Bộ Khẩu', meaning: 'Cái miệng, lối vào', role: 'Chỉ lời nói, ăn uống, cổng ngõ', position: 'Bên trái / Toàn thể' },
@@ -187,7 +188,10 @@ export const KanjiStudio: React.FC<KanjiStudioProps> = ({ currentLevel, onOpenAi
 
   // Flashcard Flip 3D
   const [isCardFlipped, setIsCardFlipped] = useState<boolean>(false);
+  const [isCardLifting, setIsCardLifting] = useState<boolean>(false);
+  const [spacePressed, setSpacePressed] = useState<boolean>(false);
   const [isAutoFlipping, setIsAutoFlipping] = useState<boolean>(false);
+  const flipFeedbackTimerRef = useRef<number | null>(null);
 
   // Mini-Quiz 20 Vocab Drill
   const [quizQuestionIndex, setQuizQuestionIndex] = useState<number>(0);
@@ -636,6 +640,66 @@ export const KanjiStudio: React.FC<KanjiStudioProps> = ({ currentLevel, onOpenAi
       setSelectedKanjiId(filteredKanji[currentIndex - 1].id);
     }
   }, [filteredKanji, currentKanji.id]);
+
+  const triggerKanjiFlip = useCallback((fromSpacebar = false) => {
+    setIsCardFlipped((prev) => !prev);
+    setIsCardLifting(true);
+    if (fromSpacebar) setSpacePressed(true);
+    if (flipFeedbackTimerRef.current) {
+      window.clearTimeout(flipFeedbackTimerRef.current);
+    }
+    flipFeedbackTimerRef.current = window.setTimeout(() => {
+      setIsCardLifting(false);
+      setSpacePressed(false);
+    }, 200);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (flipFeedbackTimerRef.current) {
+        window.clearTimeout(flipFeedbackTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Spacebar & Arrow shortcuts in Kanji 3D Flashcard tab
+  useEffect(() => {
+    if (activeTab !== 'flashcard_flip') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
+          document.activeElement.blur();
+        }
+        triggerKanjiFlip(true);
+      } else if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        handleNextKanji();
+      } else if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        handlePrevKanji();
+      } else if (e.key === 'a' || e.key === 'A') {
+        e.preventDefault();
+        speechService.speak(currentKanji.character);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activeTab, triggerKanjiFlip, handleNextKanji, handlePrevKanji, currentKanji.character]);
 
   // Slideshow tự động lật Flashcard (Auto-Flip Slideshow 3.5s)
   useEffect(() => {
@@ -2131,56 +2195,62 @@ export const KanjiStudio: React.FC<KanjiStudioProps> = ({ currentLevel, onOpenAi
 
           {/* Interactive True 3D Dual-Sided Flip Card */}
           <div
-            onClick={() => setIsCardFlipped(!isCardFlipped)}
-            className="w-full max-w-md mx-auto h-[440px] cursor-pointer perspective-1000 select-none group"
+            onClick={() => triggerKanjiFlip(false)}
+            className="w-full max-w-md mx-auto cursor-pointer flashcard-3d-scene select-none group"
           >
-            <div
-              className={`relative w-full h-full rounded-3xl transition-transform duration-700 transform-style-3d border-2 shadow-2xl ${
-                isCardFlipped
-                  ? 'rotate-y-180 border-indigo-500 shadow-indigo-950/50'
-                  : 'border-purple-500/70 shadow-purple-950/50'
-              }`}
-            >
-              {/* MẶT TRƯỚC (Front Face): Chữ Hán lớn + Tượng hình Emoji & Tên liên tưởng */}
-              <div className="absolute inset-0 w-full h-full backface-hidden rounded-3xl bg-gradient-to-br from-indigo-950 via-slate-900 to-purple-950 p-6 flex flex-col items-center justify-between text-center">
-                <div className="flex items-center justify-between w-full text-xs text-slate-400">
-                  <span className="font-mono text-purple-300 font-bold bg-purple-950/70 px-2 py-0.5 rounded border border-purple-800/40">
-                    {currentKanji.level} · {totalStrokes} nét
-                  </span>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      speechService.speak(currentKanji.character);
-                    }}
-                    className="p-1.5 text-slate-400 hover:text-white rounded-lg bg-slate-800/60"
-                    title="Nghe phát âm"
-                  >
-                    <Volume2 className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <div className="space-y-3 my-auto">
-                  <div className="text-8xl font-mincho font-bold text-indigo-100 filter drop-shadow-2xl">
-                    {currentKanji.character}
+            <div className={`flashcard-3d-lift ${isCardLifting ? 'is-lifting' : ''}`}>
+              <div className={`flashcard-3d-inner ${isCardFlipped ? 'is-flipped' : ''}`}>
+                {/* MẶT TRƯỚC (Front Face): Chữ Hán lớn + Tượng hình Emoji & Tên liên tưởng */}
+                <div className="flashcard-3d-face flashcard-3d-face-front w-full min-h-[440px] rounded-3xl border-2 border-purple-500/70 group-hover:border-purple-400 shadow-2xl shadow-purple-950/50 bg-gradient-to-br from-indigo-950 via-slate-900 to-purple-950 p-6 flex flex-col items-center justify-between text-center transition-colors duration-300">
+                  <div className="flex items-center justify-between w-full text-xs text-slate-400">
+                    <span className="font-mono text-purple-300 font-bold">
+                      {currentKanji.level} · {totalStrokes} nét
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        speechService.speak(currentKanji.character);
+                      }}
+                      className="p-1.5 text-slate-400 hover:text-white rounded-lg bg-slate-800/60 cursor-pointer"
+                      title="Nghe phát âm (Phím A)"
+                    >
+                      <Volume2 className="w-4 h-4" />
+                    </button>
                   </div>
-                  <div className="text-6xl filter drop-shadow-md">{pictorialInfo.pictogram}</div>
-                  <div className="text-base font-bold text-amber-300">{pictorialInfo.pictogramName}</div>
+
+                  <div className="space-y-3 my-auto">
+                    <div className="text-8xl font-mincho font-bold text-indigo-100 filter drop-shadow-2xl">
+                      {currentKanji.character}
+                    </div>
+                    <div className="text-6xl filter drop-shadow-md">{pictorialInfo.pictogram}</div>
+                    <div className="text-base font-bold text-amber-300">{pictorialInfo.pictogramName}</div>
+                  </div>
+
+                  <div className="text-xs text-slate-300 flex items-center gap-1.5">
+                    <RotateCcw className="w-3.5 h-3.5 text-purple-400" />
+                    <span>Bấm thẻ hoặc</span>
+                    <kbd
+                      className={`space-keycap px-1.5 py-0.5 rounded border font-mono text-[11px] ${
+                        spacePressed
+                          ? 'is-pressed bg-purple-600 border-purple-400 text-white'
+                          : 'bg-slate-950 border-slate-700 text-purple-300'
+                      }`}
+                    >
+                      Space
+                    </kbd>
+                    <span>để lật mượt qua lại</span>
+                  </div>
                 </div>
 
-                <div className="text-xs text-slate-400 flex items-center gap-1.5 bg-slate-950/60 px-3 py-1.5 rounded-full border border-slate-800">
-                  <RotateCcw className="w-3 h-3 text-purple-400 animate-spin" />
-                  <span>Bấm vào thẻ để lật xem Âm Hán & 20 Từ Vựng ➔</span>
-                </div>
-              </div>
-
-              {/* MẶT SAU (Back Face): Âm Hán Việt, Nghĩa tiếng Việt, Mẹo nhớ 1 câu, và 20 từ vựng tiêu biểu */}
-              <div className="absolute inset-0 w-full h-full backface-hidden rotate-y-180 rounded-3xl bg-slate-900 p-6 flex flex-col justify-between text-left border border-slate-700/80 overflow-y-auto">
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
-                    <div>
-                      <span className="text-2xl font-black text-indigo-300 font-sans tracking-wide">
-                        {currentKanji.sinoVietnamese}
-                      </span>
+                {/* MẶT SAU (Back Face): Âm Hán Việt, Nghĩa tiếng Việt, Mẹo nhớ 1 câu, và 20 từ vựng tiêu biểu */}
+                <div className="flashcard-3d-face flashcard-3d-face-back w-full min-h-[440px] rounded-3xl border-2 border-indigo-500 shadow-2xl shadow-indigo-950/50 bg-slate-900 p-6 flex flex-col justify-between text-left overflow-y-auto">
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                      <div>
+                        <span className="text-2xl font-black text-indigo-300 font-sans tracking-wide">
+                          {currentKanji.sinoVietnamese}
+                        </span>
                       <div className="text-xs text-slate-300 font-medium mt-0.5">
                         Nghĩa: <strong className="text-white">{currentKanji.meaning}</strong>
                       </div>
@@ -2221,12 +2291,23 @@ export const KanjiStudio: React.FC<KanjiStudioProps> = ({ currentLevel, onOpenAi
                   </div>
                 </div>
 
-                <div className="text-[11px] text-slate-400 text-center pt-2 border-t border-slate-800/80">
-                  Bấm thẻ lần nữa để lật lại mặt trước ➔
+                <div className="text-[11px] text-slate-300 text-center pt-2 border-t border-slate-800/80 flex items-center justify-center gap-1.5">
+                  <span>Bấm thẻ hoặc</span>
+                  <kbd
+                    className={`space-keycap px-1.5 py-0.5 rounded border font-mono text-[10px] ${
+                      spacePressed
+                        ? 'is-pressed bg-indigo-600 border-indigo-400 text-white'
+                        : 'bg-slate-950 border-slate-700 text-indigo-300'
+                    }`}
+                  >
+                    Space
+                  </kbd>
+                  <span>để lật lại mặt trước</span>
                 </div>
               </div>
             </div>
           </div>
+        </div>
         </div>
       )}
 

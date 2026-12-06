@@ -5,6 +5,8 @@ import {
   JLPT_RADICAL_APPLICATIONS,
   RadicalItem,
   RadicalVocabApplication,
+  RankedRadicalMatch,
+  searchRadicalsRanked,
 } from '../../data/radicals214Database';
 import { speechService } from '../../services/speechService';
 import {
@@ -52,14 +54,20 @@ interface RadicalEncyclopediaProps {
   onSelectKanjiForCanvas?: (kanjiChar: string) => void;
 }
 
+const QUICK_POPULAR_RADICAL_STTS = [9, 10, 85, 75, 86, 32, 30, 61, 64, 149, 140, 162];
+
 export const RadicalEncyclopedia: React.FC<RadicalEncyclopediaProps> = ({ onSelectKanjiForCanvas }) => {
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [isSearchDropdownOpen, setIsSearchDropdownOpen] = useState<boolean>(false);
+  const [highlightedSuggestionIdx, setHighlightedSuggestionIdx] = useState<number>(0);
   const [selectedStrokeFilter, setSelectedStrokeFilter] = useState<number | 'ALL'>('ALL');
   const [activeViewMode, setActiveViewMode] = useState<
     'grid' | 'file_center' | 'flashcard3col' | 'confusing_pairs' | 'jlpt_applications'
   >('grid');
   const [selectedRadical, setSelectedRadical] = useState<RadicalItem>(RADICALS_214_DATA[8]); // Default: Bộ Nhân 人 (STT 9)
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const searchBoxRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   // Bộ lọc cấp độ từ vựng trong bộ thủ đang chọn
   const [vocabLevelFilter, setVocabLevelFilter] = useState<'ALL' | 'N5' | 'N4' | 'N3' | 'N2' | 'N1'>('ALL');
@@ -162,40 +170,104 @@ export const RadicalEncyclopedia: React.FC<RadicalEncyclopediaProps> = ({ onSele
     });
   }, [currentCombinedVocabs, vocabLevelFilter, vocabSearchQuery]);
 
-  // Filtered radicals cho danh sách bên trái
-  const filteredRadicals = useMemo(() => {
-    return RADICALS_214_DATA.filter((r) => {
-      // Stroke filter
-      if (selectedStrokeFilter !== 'ALL' && r.strokeCount !== selectedStrokeFilter) {
-        return false;
-      }
-      // Search query
-      if (!searchQuery.trim()) return true;
-      const q = searchQuery.toLowerCase().trim();
-      const combined = [...r.relatedVocab, ...(customVocabsMap[r.stt] || [])];
-      return (
-        r.radical.includes(q) ||
-        (r.variants && r.variants.some((v) => v.includes(q))) ||
-        r.name.toLowerCase().includes(q) ||
-        r.meaning.toLowerCase().includes(q) ||
-        r.mnemonic.toLowerCase().includes(q) ||
-        combined.some(
-          (v) =>
-            v.kanji.includes(q) ||
-            v.sinoVietnamese.toLowerCase().includes(q) ||
-            v.meaning.toLowerCase().includes(q)
-        )
-      );
-    });
+  // Xếp hạng kết quả tìm kiếm: ưu tiên khớp chính xác tên bộ thủ -> tiền tố tên -> nghĩa -> từ vựng
+  const rankedMatches = useMemo<RankedRadicalMatch[]>(() => {
+    const baseRanked = searchRadicalsRanked(searchQuery, customVocabsMap);
+    if (selectedStrokeFilter === 'ALL') return baseRanked;
+    return baseRanked.filter((m) => m.item.strokeCount === selectedStrokeFilter);
   }, [selectedStrokeFilter, searchQuery, customVocabsMap]);
+
+  const filteredRadicals = useMemo(() => rankedMatches.map((m) => m.item), [rankedMatches]);
+
+  // Gợi ý tức thì ngay dưới ô tìm kiếm (top 8 kết quả khớp nhất)
+  const instantSuggestions = useMemo(() => {
+    if (!searchQuery.trim()) return [];
+    return rankedMatches.slice(0, 8);
+  }, [searchQuery, rankedMatches]);
+
+  const quickPopularRadicals = useMemo(
+    () =>
+      QUICK_POPULAR_RADICAL_STTS.map((stt) => RADICALS_214_DATA.find((r) => r.stt === stt)).filter(
+        (r): r is RadicalItem => Boolean(r)
+      ),
+    []
+  );
+
+  // Tự động hiển thị ngay bộ thủ khớp #1 ở khung chi tiết khi người học gõ tên bộ
+  useEffect(() => {
+    if (!searchQuery.trim()) return;
+    setHighlightedSuggestionIdx(0);
+    if (rankedMatches.length > 0) {
+      const topItem = rankedMatches[0].item;
+      setSelectedRadical((prev) => (prev.stt === topItem.stt ? prev : topItem));
+    }
+  }, [searchQuery, rankedMatches]);
+
+  // Đóng dropdown gợi ý khi bấm ra ngoài ô tìm kiếm
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(event.target as Node)) {
+        setIsSearchDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   const handlePlayVoice = (text: string) => {
     speechService.speak(text);
   };
 
-  const handleSelectRadical = (rad: RadicalItem) => {
+  const handleSelectRadical = (rad: RadicalItem, closeDropdown = false) => {
     setSelectedRadical(rad);
+    setVocabLevelFilter('ALL');
+    setVocabSearchQuery('');
+    if (activeViewMode !== 'grid') {
+      setActiveViewMode('grid');
+    }
+    if (closeDropdown) {
+      setIsSearchDropdownOpen(false);
+    }
     handlePlayVoice(rad.radical);
+  };
+
+  const handleSearchInputChange = (val: string) => {
+    setSearchQuery(val);
+    setIsSearchDropdownOpen(val.trim().length > 0);
+    // Nếu đang bật bộ lọc số nét mà gõ tên bộ thủ, tự động bỏ lọc nét để không che khuất kết quả
+    if (val.trim().length > 0 && selectedStrokeFilter !== 'ALL') {
+      setSelectedStrokeFilter('ALL');
+    }
+  };
+
+  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (instantSuggestions.length === 0) {
+      if (e.key === 'Escape') {
+        setIsSearchDropdownOpen(false);
+      }
+      return;
+    }
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setIsSearchDropdownOpen(true);
+      setHighlightedSuggestionIdx((prev) => (prev + 1) % instantSuggestions.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setIsSearchDropdownOpen(true);
+      setHighlightedSuggestionIdx((prev) =>
+        prev - 1 < 0 ? instantSuggestions.length - 1 : prev - 1
+      );
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const picked =
+        instantSuggestions[highlightedSuggestionIdx]?.item || instantSuggestions[0]?.item;
+      if (picked) {
+        handleSelectRadical(picked, true);
+      }
+    } else if (e.key === 'Escape') {
+      setIsSearchDropdownOpen(false);
+    }
   };
 
   // Toggle bookmark từ vựng
@@ -388,8 +460,165 @@ export const RadicalEncyclopedia: React.FC<RadicalEncyclopediaProps> = ({ onSele
           </div>
         </div>
 
-        {/* Filter & Search Bar */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+        {/* Instant Search Bar + Quick Radical Chips + Stroke Filter */}
+        <div className="space-y-3 text-xs">
+          {/* Thanh Tìm Kiếm Tức Thì (Gõ tên bộ hiện ra ngay) */}
+          <div ref={searchBoxRef} className="relative w-full">
+            <Search className="w-4 h-4 text-cyan-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => handleSearchInputChange(e.target.value)}
+              onFocus={() => {
+                if (searchQuery.trim()) setIsSearchDropdownOpen(true);
+              }}
+              onKeyDown={handleSearchKeyDown}
+              placeholder="Gõ tên bộ thủ hiện ra ngay: Nhân đi, Thủy, Mộc, 儿, Bộ Tâm, #10..."
+              className="w-full bg-slate-950/95 border border-cyan-700/60 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-500/25 rounded-xl pl-10 pr-28 py-2.5 text-sm text-white placeholder-slate-400 focus:outline-none transition-all shadow-inner"
+              aria-label="Tìm kiếm 214 bộ thủ"
+            />
+            <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+              {searchQuery.trim() && (
+                <>
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-cyan-950 text-cyan-300 border border-cyan-800/60 whitespace-nowrap">
+                    {filteredRadicals.length} bộ
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setIsSearchDropdownOpen(false);
+                      searchInputRef.current?.focus();
+                    }}
+                    className="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer transition-colors"
+                    aria-label="Xóa từ khóa tìm kiếm"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
+            </div>
+
+            {/* Dropdown Gợi Ý Tức Thì */}
+            {isSearchDropdownOpen && searchQuery.trim().length > 0 && (
+              <div className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-slate-950/98 backdrop-blur-xl border border-cyan-700/60 rounded-xl shadow-2xl overflow-hidden">
+                {instantSuggestions.length > 0 ? (
+                  <>
+                    <div className="px-3.5 py-2 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
+                      <span>
+                        Khớp nhanh nhất cho <strong className="text-cyan-300">“{searchQuery.trim()}”</strong>
+                      </span>
+                      <span className="hidden sm:inline font-mono">↑↓ di chuyển · Enter chọn ngay</span>
+                    </div>
+                    <div className="max-h-72 overflow-y-auto divide-y divide-slate-800/60">
+                      {instantSuggestions.map((match, idx) => {
+                        const rad = match.item;
+                        const isHighlighted = idx === highlightedSuggestionIdx;
+                        const badgeText =
+                          match.matchType === 'exact_name'
+                            ? 'Khớp tên bộ'
+                            : match.matchType === 'prefix_name' || match.matchType === 'name'
+                            ? 'Tên bộ'
+                            : match.matchType === 'meaning'
+                            ? 'Nghĩa'
+                            : 'Liên quan';
+                        return (
+                          <button
+                            key={rad.stt}
+                            type="button"
+                            onMouseEnter={() => setHighlightedSuggestionIdx(idx)}
+                            onClick={() => handleSelectRadical(rad, true)}
+                            className={`w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-3 cursor-pointer transition-colors ${
+                              isHighlighted ? 'bg-cyan-950/75 text-white' : 'hover:bg-slate-900/80 text-slate-200'
+                            }`}
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="w-10 h-10 rounded-lg bg-slate-900 border border-cyan-700/50 flex items-center justify-center text-2xl font-mincho font-bold text-cyan-200 shrink-0">
+                                {rad.radical}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="font-bold text-sm text-amber-300">
+                                    Bộ {rad.name}
+                                  </span>
+                                  {rad.variants && rad.variants.length > 0 && (
+                                    <span className="text-[11px] font-mono text-slate-400">
+                                      ({rad.variants.join(', ')})
+                                    </span>
+                                  )}
+                                  <span className="text-[10px] font-mono text-slate-500">
+                                    #{rad.stt} · {rad.strokeCount} nét
+                                  </span>
+                                </div>
+                                <div className="text-xs text-slate-300 truncate">{rad.meaning}</div>
+                              </div>
+                            </div>
+                            <span
+                              className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border whitespace-nowrap shrink-0 ${
+                                match.matchType === 'exact_name'
+                                  ? 'bg-emerald-950/80 border-emerald-600/60 text-emerald-300'
+                                  : match.matchType === 'prefix_name' || match.matchType === 'name'
+                                  ? 'bg-cyan-950/80 border-cyan-700/60 text-cyan-300'
+                                  : 'bg-slate-900 border-slate-700 text-slate-400'
+                              }`}
+                            >
+                              {badgeText}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                ) : (
+                  <div className="p-4 text-center space-y-2">
+                    <p className="text-xs text-slate-300">
+                      Không tìm thấy bộ thủ nào khớp với <strong className="text-amber-300">“{searchQuery}”</strong>.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setSelectedStrokeFilter('ALL');
+                        setIsSearchDropdownOpen(false);
+                      }}
+                      className="px-3 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold cursor-pointer"
+                    >
+                      Xóa từ khóa & xem đủ 214 bộ
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Hàng Nút Chọn Nhanh Tên Bộ Hay Tra (1 chạm hiện ngay) */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
+            <span className="text-[11px] text-slate-400 font-medium shrink-0">Tra nhanh:</span>
+            {quickPopularRadicals.map((rad) => {
+              const active = selectedRadical.stt === rad.stt && !searchQuery.trim();
+              return (
+                <button
+                  key={rad.stt}
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSelectedStrokeFilter('ALL');
+                    handleSelectRadical(rad, true);
+                  }}
+                  className={`px-2.5 py-1 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                    active
+                      ? 'bg-cyan-600 border-cyan-400 text-white font-semibold'
+                      : 'bg-slate-950/80 border-slate-800 text-slate-300 hover:border-cyan-600/60 hover:text-cyan-200'
+                  }`}
+                >
+                  <span className="font-mincho text-sm text-cyan-300">{rad.radical}</span>
+                  <span>{rad.name.split(' (')[0]}</span>
+                </button>
+              );
+            })}
+          </div>
+
           {/* Stroke Selector */}
           <div className="flex items-center gap-1 bg-slate-950/80 p-1 rounded-xl border border-slate-800 overflow-x-auto max-w-full scrollbar-thin">
             <span className="text-slate-400 font-mono px-2 shrink-0">Nét:</span>
@@ -421,18 +650,6 @@ export const RadicalEncyclopedia: React.FC<RadicalEncyclopediaProps> = ({ onSele
               );
             })}
           </div>
-
-          {/* Search Input */}
-          <div className="relative w-full sm:w-72">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm bộ thủ, âm Hán, nghĩa, từ vựng..."
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"
-            />
-          </div>
         </div>
       </div>
 
@@ -451,41 +668,60 @@ export const RadicalEncyclopedia: React.FC<RadicalEncyclopediaProps> = ({ onSele
               <span className="text-[11px] text-slate-400">Bấm bộ thủ để xem từ vựng đi kèm ➔</span>
             </div>
 
-            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5 max-h-[640px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-700">
-              {filteredRadicals.map((rad) => {
-                const isSelected = rad.stt === selectedRadical.stt;
-                const totalVocabCount = rad.relatedVocab.length + (customVocabsMap[rad.stt]?.length || 0);
-                return (
-                  <button
-                    key={rad.stt}
-                    onClick={() => handleSelectRadical(rad)}
-                    className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer relative flex flex-col items-center justify-between min-h-[96px] group ${
-                      isSelected
-                        ? 'bg-gradient-to-b from-cyan-950 to-slate-900 border-cyan-500 text-white shadow-lg shadow-cyan-950/50 scale-102 ring-1 ring-cyan-500'
-                        : 'bg-slate-950/70 border-slate-800/80 text-slate-300 hover:border-slate-700 hover:bg-slate-900'
-                    }`}
-                  >
-                    <div className="w-full flex items-center justify-between text-[9px] font-mono text-slate-500">
-                      <span>#{rad.stt}</span>
-                      <span className="text-cyan-400/80">{totalVocabCount} từ</span>
-                    </div>
-
-                    <div className="text-2xl font-mincho font-bold text-cyan-200 group-hover:scale-110 transition-transform">
-                      {rad.radical}
-                    </div>
-
-                    <div className="w-full space-y-0.5">
-                      <div className="text-[11px] font-bold text-amber-300 truncate w-full leading-tight">
-                        {rad.name}
+            {filteredRadicals.length > 0 ? (
+              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5 max-h-[640px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-700">
+                {filteredRadicals.map((rad) => {
+                  const isSelected = rad.stt === selectedRadical.stt;
+                  const totalVocabCount = rad.relatedVocab.length + (customVocabsMap[rad.stt]?.length || 0);
+                  return (
+                    <button
+                      key={rad.stt}
+                      onClick={() => handleSelectRadical(rad, true)}
+                      className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer relative flex flex-col items-center justify-between min-h-[96px] group ${
+                        isSelected
+                          ? 'bg-gradient-to-b from-cyan-950 to-slate-900 border-cyan-500 text-white shadow-lg shadow-cyan-950/50 scale-102 ring-1 ring-cyan-500'
+                          : 'bg-slate-950/70 border-slate-800/80 text-slate-300 hover:border-slate-700 hover:bg-slate-900'
+                      }`}
+                    >
+                      <div className="w-full flex items-center justify-between text-[9px] font-mono text-slate-500">
+                        <span>#{rad.stt}</span>
+                        <span className="text-cyan-400/80">{totalVocabCount} từ</span>
                       </div>
-                      <div className="text-[9px] text-slate-400 truncate w-full" title={rad.meaning}>
-                        {rad.meaning}
+
+                      <div className="text-2xl font-mincho font-bold text-cyan-200 group-hover:scale-110 transition-transform">
+                        {rad.radical}
                       </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+
+                      <div className="w-full space-y-0.5">
+                        <div className="text-[11px] font-bold text-amber-300 truncate w-full leading-tight">
+                          {rad.name}
+                        </div>
+                        <div className="text-[9px] text-slate-400 truncate w-full" title={rad.meaning}>
+                          {rad.meaning}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="py-12 px-4 text-center rounded-xl border border-dashed border-slate-800 bg-slate-950/50 space-y-3">
+                <p className="text-sm text-slate-300">
+                  Không tìm thấy bộ thủ khớp với <strong className="text-amber-300">“{searchQuery}”</strong>.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSelectedStrokeFilter('ALL');
+                  }}
+                  className="px-3.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Xóa tìm kiếm & hiện lại 214 bộ</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* CỘT PHẢI: CHI TIẾT BỘ THỦ ĐANG CHỌN & DANH SÁCH TỪ VỰNG ĐI KÈM */}

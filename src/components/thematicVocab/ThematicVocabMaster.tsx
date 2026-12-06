@@ -204,6 +204,11 @@ export const ThematicVocabMaster: React.FC<ThematicVocabMasterProps> = ({ onBack
   // Flashcard Player State
   const [cardIndex, setCardIndex] = useState<number>(0);
   const [isFlipped, setIsFlipped] = useState<boolean>(false);
+  const [isFlipLifting, setIsFlipLifting] = useState<boolean>(false);
+  const [spacePressed, setSpacePressed] = useState<boolean>(false);
+  const [slideDir, setSlideDir] = useState<'next' | 'prev' | null>(null);
+  const [cardAnimKey, setCardAnimKey] = useState<number>(0);
+  const flipFeedbackTimerRef = useRef<number | null>(null);
   const [isAutoPlaying, setIsAutoPlaying] = useState<boolean>(false);
   const [autoPlayInterval, setAutoPlayInterval] = useState<number>(4);
   const [flashcardFuriganaHidden, setFlashcardFuriganaHidden] = useState<boolean>(false);
@@ -257,6 +262,47 @@ export const ThematicVocabMaster: React.FC<ThematicVocabMasterProps> = ({ onBack
     const extra = topicExtraWordsMap[activeTopicId] || [];
     return [...baseTopic.words, ...extra];
   }, [baseTopic, activeTopicId, topicExtraWordsMap]);
+
+  // Live JLPT level counts for the active topic
+  const topicLevelCounts = useMemo(() => {
+    const counts: Record<string, number> = {
+      all: fullTopicWords.length,
+      N5: 0,
+      N4: 0,
+      N3: 0,
+      N2: 0,
+      N1: 0
+    };
+    for (const w of fullTopicWords) {
+      if (counts[w.level] !== undefined) {
+        counts[w.level]++;
+      }
+    }
+    return counts;
+  }, [fullTopicWords]);
+
+  const handleSelectLevelFilter = useCallback(
+    (lvl: string) => {
+      setLevelFilter(lvl);
+      setCardIndex(0);
+      setIsFlipped(false);
+      setSlideDir(null);
+      setGridPage(1);
+
+      // In Massive JLPT track, sync directly to the chosen JLPT level bank when switching N5-N1
+      if (
+        masterTrack === 'massive10k' &&
+        lvl !== 'all' &&
+        activeTopicId !== 'topic-massive-situational-sentences'
+      ) {
+        const matchingTopicId = `topic-massive-${lvl.toLowerCase()}`;
+        if (ALL_THEMATIC_TOPICS.some(t => t.id === matchingTopicId)) {
+          setActiveTopicId(matchingTopicId);
+        }
+      }
+    },
+    [masterTrack, activeTopicId]
+  );
 
   // Total words across the entire app
   const currentTotalAppWords = useMemo(() => {
@@ -701,24 +747,76 @@ export const ThematicVocabMaster: React.FC<ThematicVocabMasterProps> = ({ onBack
     situationalFormalityFilter
   ]);
 
-  // Keyboard navigation for Flashcard mode
+  // Clean up flip micro-feedback timer on unmount
+  useEffect(() => {
+    return () => {
+      if (flipFeedbackTimerRef.current) {
+        window.clearTimeout(flipFeedbackTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Smooth back-and-forth card flip trigger with subtle lift & Spacebar keycap feedback
+  const triggerSmoothFlip = useCallback((fromSpacebar = false) => {
+    setIsFlipped(prev => !prev);
+    setIsFlipLifting(true);
+    if (fromSpacebar) setSpacePressed(true);
+    if (flipFeedbackTimerRef.current) {
+      window.clearTimeout(flipFeedbackTimerRef.current);
+    }
+    flipFeedbackTimerRef.current = window.setTimeout(() => {
+      setIsFlipLifting(false);
+      setSpacePressed(false);
+    }, 200);
+  }, []);
+
+  const goNextFlashcard = useCallback(() => {
+    if (displayWords.length === 0) return;
+    setIsFlipped(false);
+    setSlideDir('next');
+    setCardAnimKey(k => k + 1);
+    setCardIndex(prev => (prev < displayWords.length - 1 ? prev + 1 : 0));
+  }, [displayWords.length]);
+
+  const goPrevFlashcard = useCallback(() => {
+    if (displayWords.length === 0) return;
+    setIsFlipped(false);
+    setSlideDir('prev');
+    setCardAnimKey(k => k + 1);
+    setCardIndex(prev => (prev > 0 ? prev - 1 : displayWords.length - 1));
+  }, [displayWords.length]);
+
+  // Smooth Keyboard navigation for Flashcard mode (prevents Space scroll & button double-trigger)
   useEffect(() => {
     if (viewMode !== 'flashcard' || displayWords.length === 0) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
 
-      if (e.code === 'Space') {
+      if (e.code === 'Space' || e.key === ' ') {
         e.preventDefault();
-        setIsFlipped(prev => !prev);
+        if (e.repeat) return;
+        // Blur any focused button so Space never triggers both button click & keydown
+        if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
+          document.activeElement.blur();
+        }
+        triggerSmoothFlip(true);
       } else if (e.code === 'ArrowRight') {
         e.preventDefault();
-        setIsFlipped(false);
-        setCardIndex(prev => (prev < displayWords.length - 1 ? prev + 1 : 0));
+        goNextFlashcard();
       } else if (e.code === 'ArrowLeft') {
         e.preventDefault();
-        setIsFlipped(false);
-        setCardIndex(prev => (prev > 0 ? prev - 1 : displayWords.length - 1));
+        goPrevFlashcard();
       } else if (e.key === 'a' || e.key === 'A') {
         e.preventDefault();
         const currentWord = displayWords[cardIndex];
@@ -742,7 +840,7 @@ export const ThematicVocabMaster: React.FC<ThematicVocabMasterProps> = ({ onBack
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [viewMode, displayWords, cardIndex, speakJapanese]);
+  }, [viewMode, displayWords, cardIndex, speakJapanese, triggerSmoothFlip, goNextFlashcard, goPrevFlashcard]);
 
   // Quiz Questions generation for active topic (O(1) random sampling for 60fps buttery smooth performance)
   const quizQuestions = useMemo(() => {
@@ -1783,23 +1881,30 @@ export const ThematicVocabMaster: React.FC<ThematicVocabMasterProps> = ({ onBack
 
                 {/* Level Selector, SRS Filter & Audio Speed */}
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs">
-                    {['all', 'N5', 'N4', 'N3', 'N2', 'N1'].map(lvl => (
-                      <button
-                        key={lvl}
-                        onClick={() => {
-                          setLevelFilter(lvl);
-                          setGridPage(1);
-                        }}
-                        className={`px-2 py-1 rounded-lg font-medium transition cursor-pointer ${
-                          levelFilter === lvl
-                            ? 'bg-indigo-600 text-white'
-                            : 'text-slate-400 hover:text-slate-200'
-                        }`}
-                      >
-                        {lvl === 'all' ? 'Tất cả' : lvl}
-                      </button>
-                    ))}
+                  <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs overflow-x-auto">
+                    <span className="text-[11px] text-slate-500 pl-2 pr-1 font-medium whitespace-nowrap shrink-0">
+                      Cấp độ:
+                    </span>
+                    {['all', 'N5', 'N4', 'N3', 'N2', 'N1'].map(lvl => {
+                      const count = topicLevelCounts[lvl] ?? 0;
+                      const isActive = levelFilter === lvl;
+                      return (
+                        <button
+                          key={lvl}
+                          type="button"
+                          onClick={() => handleSelectLevelFilter(lvl)}
+                          className={`px-2.5 py-1 rounded-lg font-semibold transition cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                            isActive
+                              ? 'bg-indigo-600 text-white shadow-sm'
+                              : count === 0 && masterTrack !== 'massive10k'
+                                ? 'text-slate-600 hover:text-slate-300'
+                                : 'text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          {lvl === 'all' ? `Tất cả (${count})` : `${lvl}${masterTrack !== 'massive10k' ? ` (${count})` : ''}`}
+                        </button>
+                      );
+                    })}
                   </div>
 
                   <select
@@ -1879,10 +1984,54 @@ export const ThematicVocabMaster: React.FC<ThematicVocabMasterProps> = ({ onBack
             </div>
           )}
 
+          {/* Empty State when current topic has 0 words matching selected JLPT level / filters */}
+          {(viewMode === 'grid' || viewMode === 'table' || viewMode === 'flashcard') && displayWords.length === 0 && (
+            <div className="my-6 p-8 rounded-2xl bg-slate-950/80 border border-slate-800 text-center space-y-3">
+              <p className="text-sm font-semibold text-slate-200">
+                Chủ đề "{baseTopic.title}" hiện chưa có từ vựng nào khớp với bộ lọc{' '}
+                {levelFilter !== 'all' ? `JLPT ${levelFilter}` : 'hiện tại'}.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                {levelFilter !== 'all' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetId = `topic-massive-${levelFilter.toLowerCase()}`;
+                      setMasterTrack('massive10k');
+                      setSelectedGroupId('massive_jlpt_mastery');
+                      setActiveTopicId(targetId);
+                      setCardIndex(0);
+                      setIsFlipped(false);
+                      setGridPage(1);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition cursor-pointer whitespace-nowrap"
+                  >
+                    Mở toàn bộ Đại Kho JLPT {levelFilter}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLevelFilter('all');
+                    setSrsFilter('all');
+                    setOnlyBookmarks(false);
+                    setSearchQuery('');
+                    setCardIndex(0);
+                    setIsFlipped(false);
+                    setGridPage(1);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition cursor-pointer whitespace-nowrap"
+                >
+                  Hiển thị tất cả cấp độ
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* ========================================================
               MODE 1: INTERACTIVE FLASHCARD GRID
              ======================================================== */}
-          {viewMode === 'grid' && (
+          {viewMode === 'grid' && displayWords.length > 0 && (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {paginatedWords.map(word => {
                 const isBookmarked = bookmarkedIds.has(word.id);
@@ -2294,15 +2443,19 @@ export const ThematicVocabMaster: React.FC<ThematicVocabMasterProps> = ({ onBack
              ======================================================== */}
           {viewMode === 'flashcard' && displayWords.length > 0 && (
             <div className="max-w-2xl mx-auto py-4">
-              <div className="flex items-center justify-between text-xs text-slate-400 mb-4">
-                <span>
-                  Thẻ <strong>{cardIndex + 1}</strong> / {displayWords.length}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 mb-4">
+                <span className="tabular-nums">
+                  Thẻ <strong className="text-white">{cardIndex + 1}</strong> / {displayWords.length}
+                  {levelFilter !== 'all' && (
+                    <span className="ml-2 text-indigo-300 font-semibold">· JLPT {levelFilter}</span>
+                  )}
                 </span>
 
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2.5">
                   <button
+                    type="button"
                     onClick={() => setFlashcardFuriganaHidden(!flashcardFuriganaHidden)}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg transition ${
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg transition cursor-pointer whitespace-nowrap ${
                       flashcardFuriganaHidden
                         ? 'bg-indigo-600 text-white'
                         : 'bg-slate-800 text-slate-300 hover:text-white'
@@ -2314,8 +2467,9 @@ export const ThematicVocabMaster: React.FC<ThematicVocabMasterProps> = ({ onBack
                   </button>
 
                   <button
+                    type="button"
                     onClick={() => setIsAutoPlaying(!isAutoPlaying)}
-                    className={`flex items-center gap-1.5 px-3 py-1 rounded-lg font-semibold transition ${
+                    className={`flex items-center gap-1.5 px-3 py-1 rounded-lg font-semibold transition cursor-pointer whitespace-nowrap ${
                       isAutoPlaying
                         ? 'bg-emerald-600 text-white'
                         : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -2329,201 +2483,209 @@ export const ThematicVocabMaster: React.FC<ThematicVocabMasterProps> = ({ onBack
 
               {displayWords[cardIndex] && (
                 <div
-                  onClick={() => setIsFlipped(!isFlipped)}
-                  className="cursor-pointer min-h-[380px] sm:min-h-[420px] relative select-none [perspective:1200px] group"
+                  key={`${displayWords[cardIndex].id}-${cardAnimKey}`}
+                  onClick={() => triggerSmoothFlip(false)}
+                  className={`cursor-pointer relative select-none flashcard-3d-scene group ${
+                    slideDir === 'next' ? 'flashcard-slide-next' : slideDir === 'prev' ? 'flashcard-slide-prev' : ''
+                  }`}
                 >
-                  <div
-                    className={`relative w-full min-h-[380px] sm:min-h-[420px] transition-transform duration-500 ease-in-out [transform-style:preserve-3d] ${
-                      isFlipped ? '[transform:rotateY(180deg)]' : ''
-                    }`}
-                  >
-                    {/* MẶT TRƯỚC (Front) */}
-                    <div className="absolute inset-0 w-full h-full [backface-visibility:hidden] bg-slate-900 border-2 border-indigo-500/40 group-hover:border-indigo-500 rounded-3xl p-6 sm:p-8 flex flex-col justify-between items-center text-center shadow-2xl transition-all duration-300">
-                      <div className="w-full flex items-center justify-between text-xs text-slate-400">
-                        <span className="font-bold text-slate-300 bg-slate-800 px-2.5 py-1 rounded-lg">
-                          {displayWords[cardIndex].level}
-                        </span>
-                        <span className="text-[11px] text-indigo-400 font-semibold bg-indigo-950/70 px-3 py-1 rounded-full border border-indigo-800/40">
-                          Mặt trước (Bấm chuột hoặc gõ Space để lật)
-                        </span>
-                        <button
-                          onClick={e => {
-                            e.stopPropagation();
-                            speakJapanese(displayWords[cardIndex].word);
-                          }}
-                          className="p-2 rounded-xl bg-slate-800 hover:bg-indigo-600 text-slate-200 transition"
-                          title="Phát âm"
-                        >
-                          <Volume2 className="w-4 h-4" />
-                        </button>
-                      </div>
-
-                      <div className="my-auto py-6">
-                        {(displayWords[cardIndex] as any).locationName && (
-                          <div className="flex items-center justify-center gap-2 mb-3">
-                            <span className="text-xs font-bold px-3 py-1 rounded-full bg-blue-950/90 text-cyan-300 border border-blue-500/40">
-                              📍 {(displayWords[cardIndex] as any).locationName}
-                            </span>
-                            {(displayWords[cardIndex] as any).situation && (
-                              <span className="text-xs text-slate-300 font-medium">
-                                {(displayWords[cardIndex] as any).situation}
-                              </span>
-                            )}
-                          </div>
-                        )}
-
-                        <div className="text-3xl sm:text-5xl font-black text-white tracking-wide mb-3 leading-snug">
-                          {displayWords[cardIndex].word}
-                        </div>
-
-                        {!flashcardFuriganaHidden ? (
-                          <>
-                            <div className="text-lg sm:text-xl text-indigo-400 font-semibold">
-                              {displayWords[cardIndex].reading}
-                            </div>
-                            <div className="text-xs text-slate-400 mt-1 font-mono">
-                              {displayWords[cardIndex].romaji}
-                            </div>
-                          </>
-                        ) : (
-                          <div className="text-xs text-slate-500 italic mt-2">
-                            (Đang ẩn Furigana - Hãy tự nhớ cách đọc trước khi lật)
-                          </div>
-                        )}
-
-                        {displayWords[cardIndex].sinoVietnamese && (
-                          <div className="mt-3 text-xs font-semibold text-amber-300 bg-amber-950/40 px-3 py-1 rounded-lg border border-amber-800/30 inline-block">
-                            Âm Hán Việt: {displayWords[cardIndex].sinoVietnamese}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="w-full flex items-center justify-between text-xs pt-4 border-t border-slate-800/60">
-                        <button
-                          onClick={e => {
-                            e.stopPropagation();
-                            setWordSrsStatus(displayWords[cardIndex].id, 'hard');
-                            showToast(`Đã lưu "${displayWords[cardIndex].word}" vào: Cần luyện`);
-                          }}
-                          className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/50 text-rose-300 border border-slate-700 transition font-medium"
-                        >
-                          Phím 1: Cần luyện
-                        </button>
-                        <div className="flex items-center gap-1.5">
-                          <a
-                            href={buildGoogleSearchUrl(displayWords[cardIndex].word, 'meaning')}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={e => e.stopPropagation()}
-                            className="px-2.5 py-1.5 rounded-lg bg-blue-950/60 hover:bg-blue-900/80 text-blue-300 border border-blue-500/40 transition font-medium flex items-center gap-1 text-[11px]"
-                            title="Tra cứu từ vựng trên Google Search"
+                  <div className={`flashcard-3d-lift ${isFlipLifting ? 'is-lifting' : ''}`}>
+                    <div className={`flashcard-3d-inner ${isFlipped ? 'is-flipped' : ''}`}>
+                      {/* MẶT TRƯỚC (Front) */}
+                      <div className="flashcard-3d-face flashcard-3d-face-front min-h-[380px] sm:min-h-[420px] w-full bg-slate-900 border-2 border-indigo-500/40 group-hover:border-indigo-500 rounded-3xl p-6 sm:p-8 flex flex-col justify-between items-center text-center shadow-2xl transition-colors duration-300">
+                        <div className="w-full flex items-center justify-between text-xs text-slate-400">
+                          <span className="font-bold text-slate-300 font-mono">
+                            JLPT {displayWords[cardIndex].level}
+                          </span>
+                          <span className="text-[11px] text-indigo-300 font-medium">
+                            Mặt trước · Bấm Space để lật mượt qua lại
+                          </span>
+                          <button
+                            type="button"
+                            onClick={e => {
+                              e.stopPropagation();
+                              speakJapanese(displayWords[cardIndex].word);
+                            }}
+                            className="p-2 rounded-xl bg-slate-800 hover:bg-indigo-600 text-slate-200 transition cursor-pointer"
+                            title="Phát âm (Phím A)"
                           >
-                            <Search className="w-3 h-3 text-blue-400" />
-                            <span>Google Search</span>
-                          </a>
+                            <Volume2 className="w-4 h-4" />
+                          </button>
                         </div>
-                        <button
-                          onClick={e => {
-                            e.stopPropagation();
-                            setWordSrsStatus(displayWords[cardIndex].id, 'mastered');
-                            showToast(`Đã lưu "${displayWords[cardIndex].word}" vào: Đã thuộc`);
-                          }}
-                          className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-emerald-900/50 text-emerald-300 border border-slate-700 transition font-medium"
-                        >
-                          Phím 2: Đã thuộc
-                        </button>
-                      </div>
-                    </div>
 
-                    {/* MẶT SAU (Back - rotated 180deg) */}
-                    <div className="absolute inset-0 w-full h-full [backface-visibility:hidden] [transform:rotateY(180deg)] bg-slate-900 border-2 border-emerald-500/50 group-hover:border-emerald-400 rounded-3xl p-6 sm:p-8 flex flex-col justify-between items-center text-center shadow-2xl transition-all duration-300">
-                      <div className="w-full flex items-center justify-between text-xs text-slate-400">
-                        <span className="font-bold text-slate-300 bg-slate-800 px-2.5 py-1 rounded-lg">
-                          {displayWords[cardIndex].level}
-                        </span>
-                        <span className="text-[11px] text-emerald-400 font-semibold bg-emerald-950/70 px-3 py-1 rounded-full border border-emerald-800/40">
-                          Mặt sau (Nghĩa & Câu ví dụ)
-                        </span>
-                        <button
-                          onClick={e => {
-                            e.stopPropagation();
-                            speakJapanese(displayWords[cardIndex].word);
-                          }}
-                          className="p-2 rounded-xl bg-slate-800 hover:bg-emerald-600 text-slate-200 transition"
-                          title="Phát âm"
-                        >
-                          <Volume2 className="w-4 h-4" />
-                        </button>
-                      </div>
+                        <div className="my-auto py-6">
+                          {(displayWords[cardIndex] as any).locationName && (
+                            <div className="flex items-center justify-center gap-2 mb-3 text-xs text-cyan-300 font-medium">
+                              <span>{(displayWords[cardIndex] as any).locationName}</span>
+                              {(displayWords[cardIndex] as any).situation && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="text-slate-300">
+                                    {(displayWords[cardIndex] as any).situation}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          )}
 
-                      <div className="my-auto py-4 max-w-lg w-full">
-                        <div className="text-2xl sm:text-3xl font-bold text-emerald-400 mb-2">
-                          {refineVietnameseMeaning(displayWords[cardIndex].meaningVn)}
-                        </div>
-                        <div className="text-sm text-indigo-300 font-medium mb-3 flex items-center justify-center gap-2 flex-wrap">
-                          <span>{displayWords[cardIndex].word} · {displayWords[cardIndex].reading}</span>
-                          {displayWords[cardIndex].romaji && (
-                            <span className="text-slate-300 font-mono text-xs bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
-                              {displayWords[cardIndex].romaji}
-                            </span>
+                          <div className="text-3xl sm:text-5xl font-black text-white tracking-wide mb-3 leading-snug">
+                            {displayWords[cardIndex].word}
+                          </div>
+
+                          {!flashcardFuriganaHidden ? (
+                            <>
+                              <div className="text-lg sm:text-xl text-indigo-400 font-semibold">
+                                {displayWords[cardIndex].reading}
+                              </div>
+                              <div className="text-xs text-slate-400 mt-1 font-mono">
+                                {displayWords[cardIndex].romaji}
+                              </div>
+                            </>
+                          ) : (
+                            <div className="text-xs text-slate-500 italic mt-2">
+                              (Đang ẩn Furigana - Hãy tự nhớ cách đọc trước khi lật)
+                            </div>
+                          )}
+
+                          {displayWords[cardIndex].sinoVietnamese && (
+                            <div className="mt-3 text-xs font-semibold text-amber-300">
+                              Âm Hán Việt: {displayWords[cardIndex].sinoVietnamese}
+                            </div>
                           )}
                         </div>
 
-                        {(displayWords[cardIndex] as any).usageTips && (
-                          <div className="text-xs text-amber-300 bg-amber-950/40 border border-amber-900/40 rounded-xl p-2.5 text-left mb-2.5 flex items-start gap-1.5">
-                            <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
-                            <span>{(displayWords[cardIndex] as any).usageTips}</span>
+                        <div className="w-full flex items-center justify-between text-xs pt-4 border-t border-slate-800/60">
+                          <button
+                            type="button"
+                            onClick={e => {
+                              e.stopPropagation();
+                              setWordSrsStatus(displayWords[cardIndex].id, 'hard');
+                              showToast(`Đã lưu "${displayWords[cardIndex].word}" vào: Cần luyện`);
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/50 text-rose-300 border border-slate-700 transition font-medium cursor-pointer whitespace-nowrap"
+                          >
+                            Phím 1: Cần luyện
+                          </button>
+                          <div className="flex items-center gap-1.5">
+                            <a
+                              href={buildGoogleSearchUrl(displayWords[cardIndex].word, 'meaning')}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={e => e.stopPropagation()}
+                              className="px-2.5 py-1.5 rounded-lg bg-blue-950/60 hover:bg-blue-900/80 text-blue-300 border border-blue-500/40 transition font-medium flex items-center gap-1 text-[11px] whitespace-nowrap"
+                              title="Tra cứu từ vựng trên Google Search"
+                            >
+                              <Search className="w-3 h-3 text-blue-400" />
+                              <span>Google Search</span>
+                            </a>
                           </div>
-                        )}
-
-                        {displayWords[cardIndex].exampleJp && (
-                          <div className="bg-slate-950/90 p-3.5 rounded-2xl border border-slate-800 text-left">
-                            <div className="text-xs sm:text-sm text-slate-200 font-medium">
-                              {displayWords[cardIndex].exampleJp}
-                            </div>
-                            {displayWords[cardIndex].exampleVn && (
-                              <div className="text-xs text-slate-400 italic mt-1">
-                                &rarr; {displayWords[cardIndex].exampleVn}
-                              </div>
-                            )}
-                          </div>
-                        )}
+                          <button
+                            type="button"
+                            onClick={e => {
+                              e.stopPropagation();
+                              setWordSrsStatus(displayWords[cardIndex].id, 'mastered');
+                              showToast(`Đã lưu "${displayWords[cardIndex].word}" vào: Đã thuộc`);
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-emerald-900/50 text-emerald-300 border border-slate-700 transition font-medium cursor-pointer whitespace-nowrap"
+                          >
+                            Phím 2: Đã thuộc
+                          </button>
+                        </div>
                       </div>
 
-                      <div className="w-full flex items-center justify-between text-xs pt-4 border-t border-slate-800/60">
-                        <button
-                          onClick={e => {
-                            e.stopPropagation();
-                            setWordSrsStatus(displayWords[cardIndex].id, 'hard');
-                            showToast(`Đã lưu "${displayWords[cardIndex].word}" vào: Cần luyện`);
-                          }}
-                          className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/50 text-rose-300 border border-slate-700 transition font-medium"
-                        >
-                          Phím 1: Cần luyện
-                        </button>
-                        <div className="flex items-center gap-1.5">
-                          <a
-                            href={buildGoogleSearchUrl(displayWords[cardIndex].word, 'meaning')}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={e => e.stopPropagation()}
-                            className="px-2.5 py-1.5 rounded-lg bg-blue-950/60 hover:bg-blue-900/80 text-blue-300 border border-blue-500/40 transition font-medium flex items-center gap-1 text-[11px]"
-                            title="Tra cứu từ vựng trên Google Search"
+                      {/* MẶT SAU (Back - rotated 180deg) */}
+                      <div className="flashcard-3d-face flashcard-3d-face-back min-h-[380px] sm:min-h-[420px] w-full bg-slate-900 border-2 border-emerald-500/50 group-hover:border-emerald-400 rounded-3xl p-6 sm:p-8 flex flex-col justify-between items-center text-center shadow-2xl transition-colors duration-300">
+                        <div className="w-full flex items-center justify-between text-xs text-slate-400">
+                          <span className="font-bold text-slate-300 font-mono">
+                            JLPT {displayWords[cardIndex].level}
+                          </span>
+                          <span className="text-[11px] text-emerald-300 font-medium">
+                            Mặt sau · Bấm Space để lật về mặt trước
+                          </span>
+                          <button
+                            type="button"
+                            onClick={e => {
+                              e.stopPropagation();
+                              speakJapanese(displayWords[cardIndex].word);
+                            }}
+                            className="p-2 rounded-xl bg-slate-800 hover:bg-emerald-600 text-slate-200 transition cursor-pointer"
+                            title="Phát âm (Phím A)"
                           >
-                            <Search className="w-3 h-3 text-blue-400" />
-                            <span>Google Search</span>
-                          </a>
+                            <Volume2 className="w-4 h-4" />
+                          </button>
                         </div>
-                        <button
-                          onClick={e => {
-                            e.stopPropagation();
-                            setWordSrsStatus(displayWords[cardIndex].id, 'mastered');
-                            showToast(`Đã lưu "${displayWords[cardIndex].word}" vào: Đã thuộc`);
-                          }}
-                          className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-emerald-900/50 text-emerald-300 border border-slate-700 transition font-medium"
-                        >
-                          Phím 2: Đã thuộc
-                        </button>
+
+                        <div className="my-auto py-4 max-w-lg w-full">
+                          <div className="text-2xl sm:text-3xl font-bold text-emerald-400 mb-2">
+                            {refineVietnameseMeaning(displayWords[cardIndex].meaningVn)}
+                          </div>
+                          <div className="text-sm text-indigo-300 font-medium mb-3 flex items-center justify-center gap-2 flex-wrap">
+                            <span>{displayWords[cardIndex].word} · {displayWords[cardIndex].reading}</span>
+                            {displayWords[cardIndex].romaji && (
+                              <span className="text-slate-300 font-mono text-xs">
+                                · {displayWords[cardIndex].romaji}
+                              </span>
+                            )}
+                          </div>
+
+                          {(displayWords[cardIndex] as any).usageTips && (
+                            <div className="text-xs text-amber-300 bg-amber-950/40 border border-amber-900/40 rounded-xl p-2.5 text-left mb-2.5 flex items-start gap-1.5">
+                              <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                              <span>{(displayWords[cardIndex] as any).usageTips}</span>
+                            </div>
+                          )}
+
+                          {displayWords[cardIndex].exampleJp && (
+                            <div className="bg-slate-950/90 p-3.5 rounded-2xl border border-slate-800 text-left">
+                              <div className="text-xs sm:text-sm text-slate-200 font-medium">
+                                {displayWords[cardIndex].exampleJp}
+                              </div>
+                              {displayWords[cardIndex].exampleVn && (
+                                <div className="text-xs text-slate-400 italic mt-1">
+                                  &rarr; {displayWords[cardIndex].exampleVn}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="w-full flex items-center justify-between text-xs pt-4 border-t border-slate-800/60">
+                          <button
+                            type="button"
+                            onClick={e => {
+                              e.stopPropagation();
+                              setWordSrsStatus(displayWords[cardIndex].id, 'hard');
+                              showToast(`Đã lưu "${displayWords[cardIndex].word}" vào: Cần luyện`);
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/50 text-rose-300 border border-slate-700 transition font-medium cursor-pointer whitespace-nowrap"
+                          >
+                            Phím 1: Cần luyện
+                          </button>
+                          <div className="flex items-center gap-1.5">
+                            <a
+                              href={buildGoogleSearchUrl(displayWords[cardIndex].word, 'meaning')}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={e => e.stopPropagation()}
+                              className="px-2.5 py-1.5 rounded-lg bg-blue-950/60 hover:bg-blue-900/80 text-blue-300 border border-blue-500/40 transition font-medium flex items-center gap-1 text-[11px] whitespace-nowrap"
+                              title="Tra cứu từ vựng trên Google Search"
+                            >
+                              <Search className="w-3 h-3 text-blue-400" />
+                              <span>Google Search</span>
+                            </a>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={e => {
+                              e.stopPropagation();
+                              setWordSrsStatus(displayWords[cardIndex].id, 'mastered');
+                              showToast(`Đã lưu "${displayWords[cardIndex].word}" vào: Đã thuộc`);
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-emerald-900/50 text-emerald-300 border border-slate-700 transition font-medium cursor-pointer whitespace-nowrap"
+                          >
+                            Phím 2: Đã thuộc
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -2532,40 +2694,44 @@ export const ThematicVocabMaster: React.FC<ThematicVocabMasterProps> = ({ onBack
 
               <div className="flex items-center justify-center gap-4 mt-6">
                 <button
-                  onClick={() => {
-                    setIsFlipped(false);
-                    setCardIndex(prev => (prev > 0 ? prev - 1 : displayWords.length - 1));
-                  }}
-                  className="p-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white transition border border-slate-700 shadow-md"
+                  type="button"
+                  onClick={goPrevFlashcard}
+                  className="p-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white transition border border-slate-700 shadow-md cursor-pointer"
                   title="Thẻ trước (Phím ←)"
                 >
                   <ChevronLeft className="w-5 h-5" />
                 </button>
 
                 <button
-                  onClick={() => setIsFlipped(!isFlipped)}
-                  className="px-6 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 font-bold text-xs sm:text-sm text-white transition shadow-md"
+                  type="button"
+                  onClick={() => triggerSmoothFlip(true)}
+                  className={`space-keycap px-6 py-2.5 rounded-2xl font-bold text-xs sm:text-sm text-white shadow-md cursor-pointer whitespace-nowrap ${
+                    spacePressed
+                      ? 'is-pressed bg-indigo-500'
+                      : 'bg-indigo-600 hover:bg-indigo-500'
+                  }`}
                 >
-                  Lật thẻ (Space)
+                  {isFlipped ? 'Lật về mặt trước (Space)' : 'Lật xem nghĩa (Space)'}
                 </button>
 
                 <button
-                  onClick={() => {
-                    setIsFlipped(false);
-                    setCardIndex(prev => (prev < displayWords.length - 1 ? prev + 1 : 0));
-                  }}
-                  className="p-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white transition border border-slate-700 shadow-md"
+                  type="button"
+                  onClick={goNextFlashcard}
+                  className="p-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white transition border border-slate-700 shadow-md cursor-pointer"
                   title="Thẻ tiếp (Phím →)"
                 >
                   <ChevronRight className="w-5 h-5" />
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => {
                     setIsFlipped(false);
+                    setSlideDir('next');
+                    setCardAnimKey(k => k + 1);
                     setCardIndex(Math.floor(Math.random() * displayWords.length));
                   }}
-                  className="p-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition border border-slate-700"
+                  className="p-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition border border-slate-700 cursor-pointer"
                   title="Xáo trộn ngẫu nhiên"
                 >
                   <Shuffle className="w-5 h-5" />

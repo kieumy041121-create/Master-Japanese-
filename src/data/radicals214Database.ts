@@ -73,6 +73,13 @@ export const CONFUSING_RADICAL_PAIRS: ConfusingRadicalPair[] = [
     item2: { radical: '氵 (水)', name: 'Bộ Thủy', meaning: 'Nước chảy, chất lỏng', strokes: 3 },
     distinctionRule: 'Nước (Thủy) có 3 giọt chảy linh hoạt; khi trời lạnh đóng thành Nước đá (Băng) thì cô đọng lại chỉ còn 2 giọt.',
     visualTip: '冫: 2 chấm đông cứng thành đá · 氵: 3 chấm tuôn trào linh hoạt'
+  },
+  {
+    title: 'Bộ Nhân (人/亻) vs. Bộ Nhân đi (儿)',
+    item1: { radical: '人 / 亻', name: 'Bộ Nhân (Nhân đứng)', meaning: 'Con người đứng thẳng', strokes: 2 },
+    item2: { radical: '儿', name: 'Bộ Nhân đi (Nhi)', meaning: 'Đôi chân người đang đi, trẻ con', strokes: 2 },
+    distinctionRule: 'Nhân đứng (亻) luôn đứng bên Trái chữ Hán (休, 作, 体). Nhân đi (儿 - Hitoashi) luôn nằm ở phía Dưới nâng đỡ chữ Hán như đôi chân đang sải bước (元, 兄, 先, 光, 見, 児).',
+    visualTip: '亻 bên TRÁI = Nhân đứng · 儿 phía DƯỚI = Nhân đi (đôi chân bước)'
   }
 ];
 
@@ -477,20 +484,21 @@ export const RADICALS_214_DATA: RadicalItem[] = [
     stt: 10,
     strokeCount: 2,
     radical: '儿',
-    name: 'Nhi',
-    meaning: 'Trẻ con',
-    mnemonic: 'Hình đôi chân của đứa trẻ đang tập đi chập chững.',
+    name: 'Nhân đi (Nhi)',
+    meaning: 'Người đang đi, đôi chân người, trẻ con',
+    mnemonic: 'Hình đôi chân người đang sải bước (Nhân đi · Hitoashi ひとあし) hoặc đôi chân đứa trẻ tập đi; thường nằm phía dưới nâng đỡ cả chữ Hán (元, 兄, 先, 光, 見, 児...).',
     relatedVocab: [
-      { kanji: '兄', hiragana: 'あに / おにいさん (ani)', sinoVietnamese: 'HUYNH', meaning: 'Anh trai', level: 'N5', breakdown: 'Khẩu + 儿 (Nhi)', mnemonic: 'Người anh có tiếng nói khuyên răn các em.' },
-      { kanji: '光る', hiragana: 'ひかる (hikaru)', sinoVietnamese: 'QUANG', meaning: 'Tỏa sáng, lấp lánh', level: 'N4', breakdown: 'Ánh sáng chiếu rọi lên đôi chân 儿', mnemonic: 'Tia sáng soi bước chân người đi.' },
-      { kanji: '先生', hiragana: 'せんせい (sensei)', sinoVietnamese: 'TIÊN SINH', meaning: 'Thầy cô giáo, bác sĩ', level: 'N5', breakdown: '先 (Tiên) có bộ 儿 + 生 (Sinh)', mnemonic: 'Người đi trước dẫn đường chỉ lối.' },
-      { kanji: '先ず', hiragana: 'まず (mazu)', sinoVietnamese: 'TIÊN', meaning: 'Trước hết, đầu tiên', level: 'N4', breakdown: '先 (Tiên) có bộ 儿', mnemonic: 'Bước đi trước nhất.' },
-      { kanji: '見学', hiragana: 'けんがく (kengaku)', sinoVietnamese: 'KIẾN HỌC', meaning: 'Tham quan học tập', level: 'N4', breakdown: '見 (Kiến) có bộ 儿 + 学 (Học)', mnemonic: 'Đôi mắt nhìn và đôi chân bước đi trải nghiệm.' },
-      { kanji: '免税', hiragana: 'めんぜい (menzei)', sinoVietnamese: 'MIỄN THUẾ', meaning: 'Miễn thuế (Duty Free)', level: 'N2', breakdown: '免 (Miễn) có bộ 儿 + 税 (Thuế)', mnemonic: 'Thoát khỏi gánh nặng thuế má.' },
-      { kanji: '党', hiragana: 'とう (tō)', sinoVietnamese: 'ĐẢNG', meaning: 'Đảng phái chính trị', level: 'N2', breakdown: 'Thượng + 儿 (Nhi)', mnemonic: 'Tập hợp những con người cùng chung chí hướng.' },
-      { kanji: '児童', hiragana: 'じどう (jidō)', sinoVietnamese: 'NHI ĐỒNG', meaning: 'Trẻ em, nhi đồng', level: 'N2', breakdown: '児 (Nhi) có bộ 儿 + 童 (Đồng)', mnemonic: 'Thế hệ mầm non tương lai.' },
-      { kanji: '兆候', hiragana: 'ちょうこう (chōkō)', sinoVietnamese: 'TRIỆU HẬU', meaning: 'Điềm báo, dấu hiệu', level: 'N1', breakdown: '兆 (Triệu) có bộ 儿 + 候 (Hậu)', mnemonic: 'Dấu chân hé lộ điềm báo sắp tới.' },
-      { kanji: '克服', hiragana: 'こくふく (kokufuku)', sinoVietnamese: 'KHẮC PHỤC', meaning: 'Khắc phục, vượt qua khó khăn', level: 'N2', breakdown: '克 (Khắc) có bộ 儿 + 服 (Phục)', mnemonic: 'Vững đôi chân vượt qua thử thách.' }
+      { kanji: '元', hiragana: 'もと / げん (gen)', sinoVietnamese: 'NGUYÊN', meaning: 'Nguồn gốc, khởi đầu, nguyên khí (元気)', level: 'N4', breakdown: '二 (Nhị) + 儿 (Nhân đi)', mnemonic: 'Đôi chân người (儿) vững bước từ cội nguồn sơ khai (二).' },
+      { kanji: '兄', hiragana: 'あに / おにいさん (ani)', sinoVietnamese: 'HUYNH', meaning: 'Anh trai', level: 'N5', breakdown: '口 (Khẩu) + 儿 (Nhân đi)', mnemonic: 'Người anh có tiếng nói (口) đi trước (儿) khuyên răn các em.' },
+      { kanji: '光る', hiragana: 'ひかる (hikaru)', sinoVietnamese: 'QUANG', meaning: 'Tỏa sáng, lấp lánh', level: 'N4', breakdown: 'Ánh sáng chiếu rọi lên đôi chân 儿 (Nhân đi)', mnemonic: 'Tia sáng soi bước chân người đang đi (儿).' },
+      { kanji: '先生', hiragana: 'せんせい (sensei)', sinoVietnamese: 'TIÊN SINH', meaning: 'Thầy cô giáo, bác sĩ', level: 'N5', breakdown: '先 (Tiên) có bộ 儿 (Nhân đi) + 生 (Sinh)', mnemonic: 'Người đi trước dẫn đường chỉ lối.' },
+      { kanji: '先ず', hiragana: 'まず (mazu)', sinoVietnamese: 'TIÊN', meaning: 'Trước hết, đầu tiên', level: 'N4', breakdown: '先 (Tiên) có bộ 儿 (Nhân đi)', mnemonic: 'Bước chân (儿) đi trước nhất.' },
+      { kanji: '見学', hiragana: 'けんがく (kengaku)', sinoVietnamese: 'KIẾN HỌC', meaning: 'Tham quan học tập', level: 'N4', breakdown: '見 (Kiến: 目 + 儿 Nhân đi) + 学 (Học)', mnemonic: 'Đôi mắt nhìn và đôi chân (儿) bước đi trải nghiệm.' },
+      { kanji: '免税', hiragana: 'めんぜい (menzei)', sinoVietnamese: 'MIỄN THUẾ', meaning: 'Miễn thuế (Duty Free)', level: 'N2', breakdown: '免 (Miễn) có bộ 儿 (Nhân đi) + 税 (Thuế)', mnemonic: 'Bước thoát khỏi gánh nặng thuế má.' },
+      { kanji: '党', hiragana: 'とう (tō)', sinoVietnamese: 'ĐẢNG', meaning: 'Đảng phái chính trị', level: 'N2', breakdown: '尚 (Thượng) + 儿 (Nhân đi)', mnemonic: 'Tập hợp những con người cùng chung chí hướng.' },
+      { kanji: '児童', hiragana: 'じどう (jidō)', sinoVietnamese: 'NHI ĐỒNG', meaning: 'Trẻ em, nhi đồng', level: 'N2', breakdown: '児 (Nhi) có bộ 儿 (Nhân đi) + 童 (Đồng)', mnemonic: 'Thế hệ mầm non chập chững bước đi.' },
+      { kanji: '兆候', hiragana: 'ちょうこう (chōkō)', sinoVietnamese: 'TRIỆU HẬU', meaning: 'Điềm báo, dấu hiệu', level: 'N1', breakdown: '兆 (Triệu) có bộ 儿 (Nhân đi) + 候 (Hậu)', mnemonic: 'Dấu chân hé lộ điềm báo sắp tới.' },
+      { kanji: '克服', hiragana: 'こくふく (kokufuku)', sinoVietnamese: 'KHẮC PHỤC', meaning: 'Khắc phục, vượt qua khó khăn', level: 'N2', breakdown: '克 (Khắc) có bộ 儿 (Nhân đi) + 服 (Phục)', mnemonic: 'Vững đôi chân (儿) vượt qua thử thách.' }
     ]
   },
   {
@@ -4759,22 +4767,218 @@ export function getRadicalsByStrokes(strokes?: number): RadicalItem[] {
   return RADICALS_214_DATA.filter((r) => r.strokeCount === strokes);
 }
 
-// Helper tìm kiếm bộ thủ theo từ khóa (ký tự, tên Hán Việt, nghĩa)
-export function searchRadicals(query: string): RadicalItem[] {
-  if (!query.trim()) return RADICALS_214_DATA;
-  const q = query.toLowerCase().trim();
-  return RADICALS_214_DATA.filter(
-    (r) =>
-      r.radical.includes(q) ||
-      (r.variants && r.variants.some((v) => v.includes(q))) ||
-      r.name.toLowerCase().includes(q) ||
-      r.meaning.toLowerCase().includes(q) ||
-      r.mnemonic.toLowerCase().includes(q) ||
-      r.relatedVocab.some(
-        (v) =>
-          v.kanji.includes(q) ||
-          v.sinoVietnamese.toLowerCase().includes(q) ||
-          v.meaning.toLowerCase().includes(q)
+export type RadicalMatchType = 'exact_name' | 'prefix_name' | 'name' | 'meaning' | 'mnemonic' | 'vocab';
+
+export interface RankedRadicalMatch {
+  item: RadicalItem;
+  score: number;
+  matchType: RadicalMatchType;
+}
+
+// Bảng tên gọi phổ biến / tên dân gian tiếng Việt & tên Nhật của các bộ thủ hay tra cứu
+export const RADICAL_VIETNAMESE_ALIASES: Record<number, string[]> = {
+  1: ['nhất', 'một', 'gạch ngang'],
+  7: ['nhị', 'hai'],
+  9: ['nhân', 'nhân đứng', 'người', 'ninben'],
+  10: ['nhân đi', 'nhi', 'đôi chân', 'hitoashi'],
+  15: ['băng', 'hai chấm băng', '2 chấm băng', 'nước đá'],
+  18: ['đao', 'đao đứng', 'con dao', 'rittou'],
+  19: ['lực', 'sức mạnh'],
+  24: ['thập', 'mười'],
+  30: ['khẩu', 'miệng'],
+  31: ['vi', 'vây quanh'],
+  32: ['thổ', 'đất'],
+  33: ['sỹ', 'sĩ', 'kẻ sĩ'],
+  37: ['đại', 'to lớn'],
+  38: ['nữ', 'phụ nữ'],
+  39: ['tử', 'con cái'],
+  40: ['miên', 'mái nhà', 'mái hiên'],
+  46: ['sơn', 'núi'],
+  53: ['nghiễm', 'mái nhà nghiêng'],
+  60: ['xích', 'nhân kép', 'nhân đôi', 'bước chân trái'],
+  61: ['tâm', 'tâm đứng', 'trái tim', 'kokoro'],
+  64: ['thủ', 'tài gẩy', 'tay gẩy', 'bàn tay'],
+  72: ['nhật', 'mặt trời', 'ngày'],
+  73: ['viết', 'nói rằng'],
+  74: ['nguyệt', 'mặt trăng', 'nhục', 'tháng'],
+  75: ['mộc', 'cây', 'gỗ'],
+  85: ['thủy', 'ba chấm thủy', '3 chấm thủy', 'chấm thủy', 'nước', 'sanzui'],
+  86: ['hỏa', 'bốn chấm hỏa', '4 chấm hỏa', 'chấm hỏa', 'lửa'],
+  94: ['khuyển', 'chó'],
+  96: ['ngọc', 'vương', 'đá quý'],
+  102: ['điền', 'ruộng'],
+  104: ['nạch', 'bệnh tật'],
+  109: ['mục', 'mắt'],
+  112: ['thạch', 'đá'],
+  113: ['thị', 'kỳ', 'thần linh'],
+  115: ['hòa', 'lúa'],
+  118: ['trúc', 'tre'],
+  119: ['mễ', 'gạo'],
+  120: ['mịch', 'sợi tơ', 'chỉ'],
+  128: ['nhĩ', 'tai'],
+  130: ['nhục', 'thịt'],
+  140: ['thảo', 'thảo đầu', 'cỏ'],
+  142: ['trùng', 'côn trùng', 'sâu bọ'],
+  145: ['y', 'áo', 'quần áo'],
+  147: ['kiến', 'nhìn thấy'],
+  149: ['ngôn', 'lời nói'],
+  154: ['bối', 'tiền', 'vỏ sò'],
+  157: ['túc', 'chân'],
+  159: ['xa', 'xe'],
+  162: ['sước', 'quai xước', 'bước đi'],
+  163: ['ấp', 'phải ấp', 'tai phải'],
+  167: ['kim', 'vàng', 'kim loại'],
+  169: ['môn', 'cổng', 'cửa'],
+  170: ['phụ', 'trái phụ', 'tai trái'],
+  173: ['vũ', 'mưa'],
+  181: ['hiệt', 'đầu', 'trang giấy'],
+  184: ['thực', 'ăn uống'],
+  187: ['mã', 'ngựa'],
+  195: ['ngư', 'cá'],
+  196: ['điểu', 'chim'],
+};
+
+export function normalizeRadicalSearchText(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function stripBoPrefix(raw: string): string {
+  // Cho phép người học gõ "bộ thủy", "bo nhan di", "#10", "số 10" đều tìm trúng ngay
+  return raw
+    .replace(/^(?:bộ|bo|bộ thủ|bo thu|số|so|#)\s+/i, '')
+    .replace(/^#/, '')
+    .trim();
+}
+
+function extractNameTokens(name: string): string[] {
+  // Tách "Nhân đi (Nhi)" -> ["nhân đi (nhi)", "nhân đi", "nhi"]
+  const parts = name
+    .split(/[()/·,-]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return [name.trim(), ...parts];
+}
+
+/**
+ * Tìm kiếm 214 bộ thủ có xếp hạng độ khớp chuẩn xác:
+ * Ưu tiên tuyệt đối: Khớp chính xác ký tự/STT/tên bộ -> Bắt đầu bằng tên bộ -> Chứa trong tên bộ -> Nghĩa -> Mẹo nhớ -> Từ vựng đi kèm.
+ */
+export function searchRadicalsRanked(
+  query: string,
+  customVocabsMap?: Record<number, RadicalVocabApplication[]>
+): RankedRadicalMatch[] {
+  const cleanedRaw = stripBoPrefix(query.trim());
+  if (!cleanedRaw) {
+    return RADICALS_214_DATA.map((item) => ({ item, score: 0, matchType: 'exact_name' }));
+  }
+
+  const qRaw = cleanedRaw.toLowerCase();
+  const qNorm = normalizeRadicalSearchText(cleanedRaw);
+  const results: RankedRadicalMatch[] = [];
+
+  for (const r of RADICALS_214_DATA) {
+    const aliases = RADICAL_VIETNAMESE_ALIASES[r.stt] || [];
+    const nameCandidates = [...extractNameTokens(r.name), ...aliases];
+
+    let score = 0;
+    let matchType: RadicalMatchType = 'vocab';
+
+    // 1. Khớp chính xác STT, ký tự bộ thủ, biến thể hoặc tên bộ thủ
+    if (
+      String(r.stt) === qRaw ||
+      r.radical === cleanedRaw ||
+      (r.variants && r.variants.some((v) => v === cleanedRaw))
+    ) {
+      score = 1200;
+      matchType = 'exact_name';
+    } else if (
+      nameCandidates.some((c) => c.toLowerCase() === qRaw || normalizeRadicalSearchText(c) === qNorm)
+    ) {
+      // Ưu tiên thêm điểm nhẹ nếu khớp đúng cả dấu tiếng Việt
+      const exactAccent = nameCandidates.some((c) => c.toLowerCase() === qRaw);
+      score = exactAccent ? 1100 : 1000;
+      matchType = 'exact_name';
+    } else if (
+      nameCandidates.some(
+        (c) => c.toLowerCase().startsWith(qRaw) || normalizeRadicalSearchText(c).startsWith(qNorm)
       )
-  );
+    ) {
+      const exactAccent = nameCandidates.some((c) => c.toLowerCase().startsWith(qRaw));
+      score = exactAccent ? 860 : 800;
+      matchType = 'prefix_name';
+    } else if (
+      r.radical.includes(cleanedRaw) ||
+      (r.variants && r.variants.some((v) => v.includes(cleanedRaw))) ||
+      nameCandidates.some(
+        (c) => c.toLowerCase().includes(qRaw) || normalizeRadicalSearchText(c).includes(qNorm)
+      )
+    ) {
+      score = 620;
+      matchType = 'name';
+    } else {
+      // 2. Khớp nghĩa cốt lõi
+      const meaningParts = r.meaning
+        .split(/[,;/]+/)
+        .map((p) => p.trim())
+        .filter(Boolean);
+      const meaningNorm = normalizeRadicalSearchText(r.meaning);
+
+      if (
+        meaningParts.some(
+          (p) => p.toLowerCase() === qRaw || normalizeRadicalSearchText(p) === qNorm
+        )
+      ) {
+        score = 480;
+        matchType = 'meaning';
+      } else if (r.meaning.toLowerCase().includes(qRaw) || meaningNorm.includes(qNorm)) {
+        score = 380;
+        matchType = 'meaning';
+      } else if (
+        r.mnemonic.toLowerCase().includes(qRaw) ||
+        normalizeRadicalSearchText(r.mnemonic).includes(qNorm)
+      ) {
+        score = 220;
+        matchType = 'mnemonic';
+      } else {
+        // 3. Khớp trong danh sách từ vựng đi kèm (luôn xếp dưới tên bộ & nghĩa bộ)
+        const combined = customVocabsMap
+          ? [...r.relatedVocab, ...(customVocabsMap[r.stt] || [])]
+          : r.relatedVocab;
+        const vocabHit = combined.some(
+          (v) =>
+            v.kanji.includes(cleanedRaw) ||
+            v.sinoVietnamese.toLowerCase().includes(qRaw) ||
+            normalizeRadicalSearchText(v.sinoVietnamese).includes(qNorm) ||
+            v.meaning.toLowerCase().includes(qRaw) ||
+            normalizeRadicalSearchText(v.meaning).includes(qNorm)
+        );
+        if (vocabHit) {
+          score = 100;
+          matchType = 'vocab';
+        }
+      }
+    }
+
+    if (score > 0) {
+      results.push({ item: r, score, matchType });
+    }
+  }
+
+  results.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return a.item.stt - b.item.stt;
+  });
+
+  return results;
+}
+
+// Helper tìm kiếm bộ thủ theo từ khóa (xếp hạng ưu tiên tên bộ thủ trước)
+export function searchRadicals(query: string): RadicalItem[] {
+  return searchRadicalsRanked(query).map((m) => m.item);
 }

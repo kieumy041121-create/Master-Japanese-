@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { srsVaultService, SrsCardItem } from '../../services/srsVaultService';
 import { speechService } from '../../services/speechService';
 import {
@@ -39,6 +39,11 @@ export const SrsFlashcardVaultModal: React.FC<SrsFlashcardVaultModalProps> = ({
   const [dueCards, setDueCards] = useState<SrsCardItem[]>(() => srsVaultService.getDueCards());
   const [currentDueIndex, setCurrentDueIndex] = useState<number>(0);
   const [isFlipped, setIsFlipped] = useState<boolean>(false);
+  const [isFlipLifting, setIsFlipLifting] = useState<boolean>(false);
+  const [spacePressed, setSpacePressed] = useState<boolean>(false);
+  const [slideDir, setSlideDir] = useState<'next' | 'prev' | null>(null);
+  const [cardAnimKey, setCardAnimKey] = useState<number>(0);
+  const flipFeedbackTimerRef = useRef<number | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [filterType, setFilterType] = useState<string>('all');
   const [filterLevel, setFilterLevel] = useState<string>('all');
@@ -58,6 +63,14 @@ export const SrsFlashcardVaultModal: React.FC<SrsFlashcardVaultModalProps> = ({
   };
 
   useEffect(() => {
+    return () => {
+      if (flipFeedbackTimerRef.current) {
+        window.clearTimeout(flipFeedbackTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     const handleUpdate = () => refreshCards();
     window.addEventListener('kotoba_srs_updated', handleUpdate);
     return () => window.removeEventListener('kotoba_srs_updated', handleUpdate);
@@ -67,26 +80,131 @@ export const SrsFlashcardVaultModal: React.FC<SrsFlashcardVaultModalProps> = ({
     if (isOpen) {
       refreshCards();
       setIsFlipped(false);
+      setSlideDir(null);
       setCurrentDueIndex(0);
     }
   }, [isOpen]);
 
   const currentDueCard = dueCards[currentDueIndex] || null;
 
-  // Handle grading with SM-2
-  const handleRateCard = (quality: number) => {
-    if (!currentDueCard) return;
-    srsVaultService.reviewCard(currentDueCard.id, quality);
-    speechService.playSuccessSound();
-    setIsFlipped(false);
-
-    // Refresh due cards
-    const updatedDue = srsVaultService.getDueCards();
-    setDueCards(updatedDue);
-    if (currentDueIndex >= updatedDue.length) {
-      setCurrentDueIndex(0);
+  const triggerSmoothFlip = useCallback((fromSpacebar = false) => {
+    setIsFlipped((prev) => !prev);
+    setIsFlipLifting(true);
+    if (fromSpacebar) setSpacePressed(true);
+    if (flipFeedbackTimerRef.current) {
+      window.clearTimeout(flipFeedbackTimerRef.current);
     }
-  };
+    flipFeedbackTimerRef.current = window.setTimeout(() => {
+      setIsFlipLifting(false);
+      setSpacePressed(false);
+    }, 200);
+  }, []);
+
+  const goNextDueCard = useCallback(() => {
+    if (dueCards.length <= 1) return;
+    setIsFlipped(false);
+    setSlideDir('next');
+    setCardAnimKey((k) => k + 1);
+    setCurrentDueIndex((prev) => (prev + 1) % dueCards.length);
+  }, [dueCards.length]);
+
+  const goPrevDueCard = useCallback(() => {
+    if (dueCards.length <= 1) return;
+    setIsFlipped(false);
+    setSlideDir('prev');
+    setCardAnimKey((k) => k + 1);
+    setCurrentDueIndex((prev) => (prev - 1 + dueCards.length) % dueCards.length);
+  }, [dueCards.length]);
+
+  // Handle grading with SM-2
+  const handleRateCard = useCallback(
+    (quality: number) => {
+      if (!currentDueCard) return;
+      srsVaultService.reviewCard(currentDueCard.id, quality);
+      speechService.playSuccessSound();
+      setIsFlipped(false);
+      setSlideDir('next');
+      setCardAnimKey((k) => k + 1);
+
+      // Refresh due cards
+      const updatedDue = srsVaultService.getDueCards();
+      setDueCards(updatedDue);
+      if (currentDueIndex >= updatedDue.length) {
+        setCurrentDueIndex(0);
+      }
+    },
+    [currentDueCard, currentDueIndex]
+  );
+
+  // Smooth Spacebar & Keyboard shortcuts when reviewing 3D SRS cards
+  useEffect(() => {
+    if (!isOpen || isAddingNew) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+
+      if (activeTab !== 'review' || !currentDueCard) return;
+
+      if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
+          document.activeElement.blur();
+        }
+        triggerSmoothFlip(true);
+      } else if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        goNextDueCard();
+      } else if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        goPrevDueCard();
+      } else if (e.key === 'a' || e.key === 'A') {
+        e.preventDefault();
+        speechService.speak(currentDueCard.japanese);
+      } else if (isFlipped && e.key === '1') {
+        e.preventDefault();
+        handleRateCard(0);
+      } else if (isFlipped && e.key === '2') {
+        e.preventDefault();
+        handleRateCard(2);
+      } else if (isFlipped && e.key === '3') {
+        e.preventDefault();
+        handleRateCard(4);
+      } else if (isFlipped && e.key === '4') {
+        e.preventDefault();
+        handleRateCard(5);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    isOpen,
+    isAddingNew,
+    activeTab,
+    currentDueCard,
+    isFlipped,
+    onClose,
+    triggerSmoothFlip,
+    goNextDueCard,
+    goPrevDueCard,
+    handleRateCard,
+  ]);
 
   // Filtered all cards
   const filteredCards = useMemo(() => {
@@ -289,97 +407,102 @@ export const SrsFlashcardVaultModal: React.FC<SrsFlashcardVaultModalProps> = ({
                     </span>
                   </div>
 
-                  {/* 3D Interactive Flip Card */}
+                  {/* Silky Dual-Sided 3D Interactive Flip Card */}
                   <div
-                    onClick={() => setIsFlipped(!isFlipped)}
-                    className="relative w-full h-[340px] cursor-pointer group"
-                    style={{ perspective: '1200px' }}
+                    key={`${currentDueCard.id}-${cardAnimKey}`}
+                    onClick={() => triggerSmoothFlip(false)}
+                    className={`relative w-full cursor-pointer select-none flashcard-3d-scene group ${
+                      slideDir === 'next' ? 'flashcard-slide-next' : slideDir === 'prev' ? 'flashcard-slide-prev' : ''
+                    }`}
                   >
-                    <div
-                      className={`relative w-full h-full rounded-3xl transition-transform duration-500 shadow-2xl border ${
-                        isFlipped
-                          ? 'border-emerald-500/60 [transform:rotateY(180deg)]'
-                          : 'border-indigo-600/50 hover:border-indigo-400'
-                      }`}
-                      style={{ transformStyle: 'preserve-3d' }}
-                    >
-                      {/* FRONT OF CARD */}
-                      <div
-                        className="absolute inset-0 w-full h-full rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-950/70 to-slate-900 p-8 flex flex-col justify-between"
-                        style={{ backfaceVisibility: 'hidden' }}
-                      >
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="px-2.5 py-1 rounded-full bg-indigo-500/20 border border-indigo-500/30 text-indigo-300 font-bold uppercase">
-                            {currentDueCard.type} · JLPT {currentDueCard.level}
-                          </span>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              speechService.speak(currentDueCard.japanese);
-                            }}
-                            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-indigo-300 hover:text-white"
-                            title="Nghe phát âm chuẩn Tokyo"
-                          >
-                            <Volume2 className="w-5 h-5" />
-                          </button>
-                        </div>
-
-                        <div className="text-center space-y-3">
-                          <h2 className="text-4xl sm:text-5xl font-black font-jp text-white tracking-wider">
-                            {currentDueCard.japanese}
-                          </h2>
-                          <p className="text-indigo-400 font-mono text-sm">
-                            {currentDueCard.reading}
-                          </p>
-                        </div>
-
-                        <div className="text-center text-xs text-slate-400 flex items-center justify-center gap-1.5">
-                          <RotateCw className="w-3.5 h-3.5 text-indigo-400 animate-spin" />
-                          <span>Chạm vào thẻ để lật mặt sau xem nghĩa & câu ví dụ</span>
-                        </div>
-                      </div>
-
-                      {/* BACK OF CARD */}
-                      <div
-                        className="absolute inset-0 w-full h-full rounded-3xl bg-gradient-to-br from-slate-900 via-emerald-950/60 to-slate-900 p-7 flex flex-col justify-between [transform:rotateY(180deg)]"
-                        style={{ backfaceVisibility: 'hidden' }}
-                      >
-                        <div className="flex items-center justify-between text-xs border-b border-slate-800/80 pb-2">
-                          <span className="font-mono text-emerald-400 font-bold">
-                            Nguồn: {currentDueCard.source}
-                          </span>
-                          <span className="text-slate-400">Hệ số EF: {currentDueCard.easeFactor}</span>
-                        </div>
-
-                        <div className="space-y-3">
-                          <div className="text-xl font-bold text-emerald-300 leading-snug">
-                            {currentDueCard.vietnamese}
+                    <div className={`flashcard-3d-lift ${isFlipLifting ? 'is-lifting' : ''}`}>
+                      <div className={`flashcard-3d-inner ${isFlipped ? 'is-flipped' : ''}`}>
+                        {/* FRONT OF CARD */}
+                        <div className="flashcard-3d-face flashcard-3d-face-front w-full min-h-[340px] rounded-3xl border border-indigo-600/50 group-hover:border-indigo-400 bg-gradient-to-br from-slate-900 via-indigo-950/70 to-slate-900 p-8 flex flex-col justify-between shadow-2xl transition-colors duration-300">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="text-indigo-300 font-bold uppercase font-mono">
+                              {currentDueCard.type} · JLPT {currentDueCard.level}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                speechService.speak(currentDueCard.japanese);
+                              }}
+                              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-indigo-300 hover:text-white cursor-pointer"
+                              title="Nghe phát âm chuẩn Tokyo (Phím A)"
+                            >
+                              <Volume2 className="w-5 h-5" />
+                            </button>
                           </div>
 
-                          <div className="p-3.5 rounded-xl bg-slate-950/80 border border-emerald-900/50 space-y-1.5">
-                            <div className="text-xs font-semibold text-slate-400 flex items-center justify-between">
-                              <span>Ngữ cảnh thực tế trong bài:</span>
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  speechService.speak(currentDueCard.contextSentence);
-                                }}
-                                className="text-emerald-400 hover:underline flex items-center gap-1 text-[11px]"
-                              >
-                                <Volume2 className="w-3 h-3" /> Nghe câu
-                              </button>
+                          <div className="text-center space-y-3 my-auto py-4">
+                            <h2 className="text-4xl sm:text-5xl font-black font-jp text-white tracking-wider">
+                              {currentDueCard.japanese}
+                            </h2>
+                            <p className="text-indigo-400 font-mono text-sm">
+                              {currentDueCard.reading}
+                            </p>
+                          </div>
+
+                          <div className="text-center text-xs text-slate-400 flex items-center justify-center gap-2">
+                            <RotateCw className="w-3.5 h-3.5 text-indigo-400" />
+                            <span>Chạm thẻ hoặc bấm</span>
+                            <kbd
+                              className={`space-keycap px-2 py-0.5 rounded border text-[11px] font-mono ${
+                                spacePressed
+                                  ? 'is-pressed bg-indigo-600 border-indigo-400 text-white'
+                                  : 'bg-slate-950 border-slate-700 text-indigo-300'
+                              }`}
+                            >
+                              Space
+                            </kbd>
+                            <span>để lật mượt qua lại</span>
+                          </div>
+                        </div>
+
+                        {/* BACK OF CARD */}
+                        <div className="flashcard-3d-face flashcard-3d-face-back w-full min-h-[340px] rounded-3xl border border-emerald-500/60 bg-gradient-to-br from-slate-900 via-emerald-950/60 to-slate-900 p-7 flex flex-col justify-between shadow-2xl">
+                          <div className="flex items-center justify-between text-xs border-b border-slate-800/80 pb-2">
+                            <span className="font-mono text-emerald-400 font-bold">
+                              Nguồn: {currentDueCard.source}
+                            </span>
+                            <span className="text-slate-400 font-mono tabular-nums">
+                              Hệ số EF: {currentDueCard.easeFactor}
+                            </span>
+                          </div>
+
+                          <div className="space-y-3 my-auto py-3">
+                            <div className="text-xl font-bold text-emerald-300 leading-snug">
+                              {currentDueCard.vietnamese}
                             </div>
-                            <p className="text-sm font-jp text-slate-100 italic leading-relaxed">
-                              「{currentDueCard.contextSentence}」
-                            </p>
-                            <p className="text-xs text-emerald-300 font-sans">
-                              👉 {currentDueCard.contextTranslation}
-                            </p>
-                          </div>
-                        </div>
 
-                        <div className="text-center text-[11px] text-slate-400">
-                          Đánh giá trí nhớ bên dưới để lên lịch ôn tiếp theo
+                            <div className="p-3.5 rounded-xl bg-slate-950/80 border border-emerald-900/50 space-y-1.5">
+                              <div className="text-xs font-semibold text-slate-400 flex items-center justify-between">
+                                <span>Ngữ cảnh thực tế trong bài:</span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    speechService.speak(currentDueCard.contextSentence);
+                                  }}
+                                  className="text-emerald-400 hover:underline flex items-center gap-1 text-[11px] cursor-pointer"
+                                >
+                                  <Volume2 className="w-3 h-3" /> Nghe câu
+                                </button>
+                              </div>
+                              <p className="text-sm font-jp text-slate-100 italic leading-relaxed">
+                                「{currentDueCard.contextSentence}」
+                              </p>
+                              <p className="text-xs text-emerald-300 font-sans">
+                                {currentDueCard.contextTranslation}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="text-center text-[11px] text-slate-400">
+                            Phím Space: Lật lại mặt trước · Phím 1–4: Chấm điểm trí nhớ
+                          </div>
                         </div>
                       </div>
                     </div>

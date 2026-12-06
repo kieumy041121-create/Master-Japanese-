@@ -182,10 +182,36 @@ export const JapanEncyclopediaHub: React.FC<Props> = ({
   const [isFlashcardOpen, setIsFlashcardOpen] = useState<boolean>(false);
   const [flashcardIndex, setFlashcardIndex] = useState<number>(0);
   const [isCardFlipped, setIsCardFlipped] = useState<boolean>(false);
+  const [isCardLifting, setIsCardLifting] = useState<boolean>(false);
+  const [spacePressed, setSpacePressed] = useState<boolean>(false);
+  const [cardSlideDir, setCardSlideDir] = useState<'next' | 'prev' | null>(null);
+  const [cardAnimKey, setCardAnimKey] = useState<number>(0);
+  const flipFeedbackTimerRef = useRef<number | null>(null);
 
   // Load More Dropdown
   const [isLoadMoreDropdownOpen, setIsLoadMoreDropdownOpen] = useState<boolean>(false);
   const loadMoreDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    return () => {
+      if (flipFeedbackTimerRef.current) {
+        window.clearTimeout(flipFeedbackTimerRef.current);
+      }
+    };
+  }, []);
+
+  const triggerEncyclopediaFlip = (fromSpacebar = false) => {
+    setIsCardFlipped((prev) => !prev);
+    setIsCardLifting(true);
+    if (fromSpacebar) setSpacePressed(true);
+    if (flipFeedbackTimerRef.current) {
+      window.clearTimeout(flipFeedbackTimerRef.current);
+    }
+    flipFeedbackTimerRef.current = window.setTimeout(() => {
+      setIsCardLifting(false);
+      setSpacePressed(false);
+    }, 200);
+  };
 
   // Close dropdown/modal on Escape key or click outside
   useEffect(() => {
@@ -2229,7 +2255,45 @@ ${activeTopic.vocabularyList.map((v) => `• ${v.word} (${v.reading}): ${v.meani
         </div>
       )}
       {isFlashcardOpen && activeTopic && activeTopic.vocabularyList[flashcardIndex] && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+          tabIndex={-1}
+          ref={(el) => {
+            if (el && !el.contains(document.activeElement)) {
+              el.focus();
+            }
+          }}
+          onKeyDown={(e) => {
+            if (e.metaKey || e.ctrlKey || e.altKey) return;
+            const vocabLen = activeTopic.vocabularyList.length;
+            if (e.code === 'Space' || e.key === ' ') {
+              e.preventDefault();
+              if (e.repeat) return;
+              if (document.activeElement instanceof HTMLButtonElement) {
+                document.activeElement.blur();
+              }
+              triggerEncyclopediaFlip(true);
+            } else if (e.code === 'ArrowRight') {
+              e.preventDefault();
+              setIsCardFlipped(false);
+              setCardSlideDir('next');
+              setCardAnimKey((k) => k + 1);
+              setFlashcardIndex((prev) => (prev < vocabLen - 1 ? prev + 1 : 0));
+            } else if (e.code === 'ArrowLeft') {
+              e.preventDefault();
+              setIsCardFlipped(false);
+              setCardSlideDir('prev');
+              setCardAnimKey((k) => k + 1);
+              setFlashcardIndex((prev) => (prev > 0 ? prev - 1 : vocabLen - 1));
+            } else if (e.key === 'a' || e.key === 'A') {
+              e.preventDefault();
+              handleSpeak(activeTopic.vocabularyList[flashcardIndex].word);
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              setIsFlashcardOpen(false);
+            }
+          }}
+        >
           <div className="relative w-full max-w-xl bg-slate-950 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
             <div className="flex items-center justify-between border-b border-slate-800 pb-4">
               <div className="flex items-center gap-2.5">
@@ -2239,7 +2303,7 @@ ${activeTopic.vocabularyList.map((v) => `• ${v.word} (${v.reading}): ${v.meani
                 <div>
                   <h3 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
                     <span>Thẻ Flashcard 3D Bách Khoa</span>
-                    <span className="text-xs font-mono text-amber-300">
+                    <span className="text-xs font-mono text-amber-300 tabular-nums">
                       {flashcardIndex + 1} / {activeTopic.vocabularyList.length}
                     </span>
                   </h3>
@@ -2247,70 +2311,125 @@ ${activeTopic.vocabularyList.map((v) => `• ${v.word} (${v.reading}): ${v.meani
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setIsFlashcardOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center"
+                className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
             <div
-              onClick={() => setIsCardFlipped(!isCardFlipped)}
-              className="cursor-pointer min-h-[260px] bg-gradient-to-br from-slate-900 to-slate-950 border-2 border-amber-500/40 rounded-2xl p-6 flex flex-col justify-between items-center text-center shadow-xl select-none"
+              key={`${flashcardIndex}-${cardAnimKey}`}
+              onClick={() => triggerEncyclopediaFlip(false)}
+              className={`cursor-pointer select-none flashcard-3d-scene group ${
+                cardSlideDir === 'next' ? 'flashcard-slide-next' : cardSlideDir === 'prev' ? 'flashcard-slide-prev' : ''
+              }`}
             >
-              <div className="w-full flex items-center justify-between text-xs text-slate-400">
-                <span>JLPT {activeTopic.vocabularyList[flashcardIndex].level}</span>
-                <span>{isCardFlipped ? 'Mặt sau' : 'Mặt trước (Bấm lật)'}</span>
+              <div className={`flashcard-3d-lift ${isCardLifting ? 'is-lifting' : ''}`}>
+                <div className={`flashcard-3d-inner ${isCardFlipped ? 'is-flipped' : ''}`}>
+                  {/* Front Face */}
+                  <div className="flashcard-3d-face flashcard-3d-face-front min-h-[260px] bg-gradient-to-br from-slate-900 to-slate-950 border-2 border-amber-500/40 group-hover:border-amber-400 rounded-2xl p-6 flex flex-col justify-between items-center text-center shadow-xl transition-colors duration-300">
+                    <div className="w-full flex items-center justify-between text-xs text-slate-400">
+                      <span className="font-mono font-semibold text-amber-300">
+                        JLPT {activeTopic.vocabularyList[flashcardIndex].level}
+                      </span>
+                      <span>Mặt trước</span>
+                    </div>
+
+                    <div className="my-auto py-4">
+                      <div className="text-4xl font-black text-white font-jp mb-2">
+                        {activeTopic.vocabularyList[flashcardIndex].word}
+                      </div>
+                      <div className="text-base font-bold text-red-400 font-jp">
+                        {activeTopic.vocabularyList[flashcardIndex].reading}
+                      </div>
+                    </div>
+
+                    <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
+                      <span>Chạm thẻ hoặc bấm</span>
+                      <kbd
+                        className={`space-keycap px-1.5 py-0.5 rounded border font-mono ${
+                          spacePressed
+                            ? 'is-pressed bg-amber-500 border-amber-300 text-slate-950'
+                            : 'bg-slate-900 border-slate-700 text-amber-300'
+                        }`}
+                      >
+                        Space
+                      </kbd>
+                      <span>để lật mượt qua lại</span>
+                    </div>
+                  </div>
+
+                  {/* Back Face */}
+                  <div className="flashcard-3d-face flashcard-3d-face-back min-h-[260px] bg-gradient-to-br from-emerald-950/50 via-slate-900 to-slate-950 border-2 border-emerald-500/50 rounded-2xl p-6 flex flex-col justify-between items-center text-center shadow-xl">
+                    <div className="w-full flex items-center justify-between text-xs text-slate-400">
+                      <span className="font-mono font-semibold text-emerald-300">
+                        JLPT {activeTopic.vocabularyList[flashcardIndex].level}
+                      </span>
+                      <span className="text-emerald-300">Mặt sau</span>
+                    </div>
+
+                    <div className="my-auto py-4">
+                      <div className="text-2xl font-bold text-emerald-300 mb-2">
+                        {activeTopic.vocabularyList[flashcardIndex].meaning}
+                      </div>
+                      <div className="text-sm text-slate-300 font-jp">
+                        {activeTopic.vocabularyList[flashcardIndex].word} · {activeTopic.vocabularyList[flashcardIndex].reading}
+                      </div>
+                    </div>
+
+                    <div className="text-[11px] text-slate-400">
+                      Bấm Space để lật về mặt trước · ← / → để chuyển thẻ
+                    </div>
+                  </div>
+                </div>
               </div>
-
-              {!isCardFlipped ? (
-                <div className="my-auto py-4">
-                  <div className="text-4xl font-black text-white font-jp mb-2">
-                    {activeTopic.vocabularyList[flashcardIndex].word}
-                  </div>
-                  <div className="text-base font-bold text-red-400 font-jp">
-                    {activeTopic.vocabularyList[flashcardIndex].reading}
-                  </div>
-                </div>
-              ) : (
-                <div className="my-auto py-4">
-                  <div className="text-xl font-bold text-emerald-400 mb-1">
-                    {activeTopic.vocabularyList[flashcardIndex].meaning}
-                  </div>
-                  <div className="text-xs text-slate-400">
-                    {activeTopic.vocabularyList[flashcardIndex].word} · {activeTopic.vocabularyList[flashcardIndex].reading}
-                  </div>
-                </div>
-              )}
-
-              <div className="text-[11px] text-slate-500">Chạm hoặc bấm Space để lật mặt thẻ</div>
             </div>
 
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <button
+                type="button"
                 onClick={() => {
                   setIsCardFlipped(false);
+                  setCardSlideDir('prev');
+                  setCardAnimKey((k) => k + 1);
                   setFlashcardIndex((prev) => (prev > 0 ? prev - 1 : activeTopic.vocabularyList.length - 1));
                 }}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white"
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
               >
-                Thẻ trước
+                ← Thẻ trước
               </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => triggerEncyclopediaFlip(true)}
+                  className={`space-keycap px-4 py-2 rounded-xl text-xs font-bold text-slate-950 cursor-pointer whitespace-nowrap ${
+                    spacePressed ? 'is-pressed bg-amber-400' : 'bg-amber-500 hover:bg-amber-400'
+                  }`}
+                >
+                  Lật thẻ (Space)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSpeak(activeTopic.vocabularyList[flashcardIndex].word)}
+                  className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 cursor-pointer"
+                  title="Phát âm (Phím A)"
+                >
+                  <Volume2 className="w-4 h-4" />
+                </button>
+              </div>
               <button
-                onClick={() => handleSpeak(activeTopic.vocabularyList[flashcardIndex].word)}
-                className="p-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white"
-                title="Phát âm"
-              >
-                <Volume2 className="w-4 h-4" />
-              </button>
-              <button
+                type="button"
                 onClick={() => {
                   setIsCardFlipped(false);
+                  setCardSlideDir('next');
+                  setCardAnimKey((k) => k + 1);
                   setFlashcardIndex((prev) => (prev < activeTopic.vocabularyList.length - 1 ? prev + 1 : 0));
                 }}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white"
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
               >
-                Thẻ sau
+                Thẻ sau →
               </button>
             </div>
           </div>

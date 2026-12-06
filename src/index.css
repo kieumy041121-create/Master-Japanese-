@@ -131,6 +131,108 @@
   transform: rotateY(180deg);
 }
 
+/* Silky Back-and-Forth 3D Flashcard Motion (Spacebar & Click) */
+.flashcard-3d-scene {
+  perspective: 1400px;
+  -webkit-perspective: 1400px;
+}
+
+.flashcard-3d-lift {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.flashcard-3d-lift.is-lifting {
+  transform: scale(1.022) translateY(-4px);
+}
+
+.flashcard-3d-inner {
+  display: grid;
+  width: 100%;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  will-change: transform;
+  transform: rotateY(0deg);
+  transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flashcard-3d-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.flashcard-3d-face {
+  grid-area: 1 / 1;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+}
+
+.flashcard-3d-face-front {
+  transform: rotateY(0deg) translateZ(1px);
+}
+
+.flashcard-3d-face-back {
+  transform: rotateY(180deg) translateZ(1px);
+}
+
+.flashcard-3d-inner:not(.is-flipped) .flashcard-3d-face-back {
+  pointer-events: none;
+}
+
+.flashcard-3d-inner.is-flipped .flashcard-3d-face-front {
+  pointer-events: none;
+}
+
+@keyframes flashcardSlideNext {
+  0% {
+    opacity: 0.3;
+    transform: translate3d(26px, 0, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes flashcardSlidePrev {
+  0% {
+    opacity: 0.3;
+    transform: translate3d(-26px, 0, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.flashcard-slide-next {
+  animation: flashcardSlideNext 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.flashcard-slide-prev {
+  animation: flashcardSlidePrev 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.space-keycap {
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.space-keycap.is-pressed {
+  transform: translateY(1.5px) scale(0.95);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.28);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flashcard-3d-inner,
+  .flashcard-3d-lift,
+  .flashcard-slide-next,
+  .flashcard-slide-prev {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
 /* Print Media Styles for Custom Quiz and Worksheets */
 @media print {
   body {
@@ -180,6 +282,20 @@ html.fast-mode *::after {
   animation-iteration-count: 1 !important;
   transition-duration: 0.001s !important;
   scroll-behavior: auto !important;
+}
+
+/* Preserve smooth 3D flashcard flip physics even in Fast Mode */
+html.fast-mode .flashcard-3d-inner {
+  transition-duration: 0.36s !important;
+}
+
+html.fast-mode .flashcard-3d-lift {
+  transition-duration: 0.16s !important;
+}
+
+html.fast-mode .flashcard-slide-next,
+html.fast-mode .flashcard-slide-prev {
+  animation-duration: 0.2s !important;
 }
 
 html.fast-mode .backdrop-blur-md,
